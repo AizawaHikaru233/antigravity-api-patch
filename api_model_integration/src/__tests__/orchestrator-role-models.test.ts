@@ -15,6 +15,7 @@ describe('collectRoleModelIds', () => {
       { name: 'models/flash', nativeCatalogId: 'custom-deepseek-flash-def', nativePickerAvailable: true, nativeRoles: ['executor'] },
       { name: 'models/astra-2', nativeCatalogId: 'custom-gpt-6-3-astra-abc', nativePickerAvailable: true, nativeRoles: ['orchestrator', 'executor'] },
       { name: 'models/not-pickerable', nativeCatalogId: 'custom-not-pickerable', nativePickerAvailable: false, nativeRoles: ['orchestrator'] },
+      { name: 'models/off', enabled: false, nativeCatalogId: 'custom-off', nativePickerAvailable: true, nativeRoles: ['executor'] },
       { name: 'models/no-flag', nativeCatalogId: 'custom-no-flag', nativeRoles: ['orchestrator'] },
       { name: 'models/not-opted-in', nativeCatalogId: 'custom-not-opted-in', nativePickerAvailable: true },
       { name: 'models/placeholder', nativeCatalogId: 'MODEL_PLACEHOLDER_M42', nativePickerAvailable: true, nativeRoles: ['orchestrator'] },

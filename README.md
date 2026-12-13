@@ -4,14 +4,14 @@
 
 <p>
   <strong>面向 Antigravity Desktop 的独立纯 TypeScript Hermes 同构模型接入引擎、统一 5 档思考路由与 iOS 27 液态玻璃主题全栈补丁</strong><br>
-  <em>Standalone Pure-TypeScript Hermes-Compatible Model Gateway, Unified 5-Level Reasoning Router &amp; Liquid Glass UI/i18n/Metrics Patch for Antigravity Desktop (2.33.0–2.39.0).</em>
+  <em>Standalone Pure-TypeScript Hermes-Compatible Model Gateway, Unified 5-Level Reasoning Router &amp; Liquid Glass UI/i18n/Metrics Patch for Antigravity Desktop (2.33.0–2.40.0).</em>
 </p>
 
 <p>
   <a href="https://github.com/Luofeng-Cloud/antigravity-api-patch/actions/workflows/ci.yml">
     <img src="https://github.com/Luofeng-Cloud/antigravity-api-patch/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI">
   </a>
-  <img src="https://img.shields.io/badge/Antigravity-2.33.0--2.39.0-111827?style=flat-square" alt="Antigravity 2.33.0-2.39.0">
+  <img src="https://img.shields.io/badge/Antigravity-2.33.0--2.40.0-111827?style=flat-square" alt="Antigravity 2.33.0-2.40.0">
   <img src="https://img.shields.io/badge/TypeScript-Pure_TS-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12.0-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js >= 22.12.0">
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4B5563?style=flat-square" alt="Cross-Platform">
@@ -87,7 +87,7 @@
 
 ## ✨ 项目定位与核心亮点
 
-本项目为独立桌面版 **Antigravity Desktop（已实测适配 `2.33.0`–`2.39.0`）** 提供一套**100% 独立、零 Python 依赖、声明式配置与可逆增量注入**的第三方大模型接入与 UI 增强体系。它原生内嵌 Hermes 同构配置引擎（`hermes_models.yaml` + `.env`）、免重启热刷新链路、全厂商 4 层通用思考路由与流内泛 400 自动降级学习代理、官方 Cloud Code 容错透传层，以及纯运行时 CDP 昼夜液态玻璃主题、全界面汉化（支持局内一键切换原版英文）与实时遥测守护进程。
+本项目为独立桌面版 **Antigravity Desktop（已实测适配 `2.33.0`–`2.40.0`）** 提供一套**100% 独立、零 Python 依赖、声明式配置与可逆增量注入**的第三方大模型接入与 UI 增强体系。它原生内嵌 Hermes 同构配置引擎（`hermes_models.yaml` + `.env`）、免重启热刷新链路、全厂商 4 层通用思考路由与流内泛 400 自动降级学习代理、官方 Cloud Code 容错透传层，以及纯运行时 CDP 昼夜液态玻璃主题、全界面汉化（支持局内一键切换原版英文）与实时遥测守护进程。
 
 | 能力维度 | 传统接入 / 手动魔改方案 | 本项目方案（Standalone Hermes-Compatible Patch） | 核心源码入口 |
 | :--- | :--- | :--- | :--- |
@@ -105,7 +105,7 @@
 
 ```mermaid
 flowchart TD
-    subgraph Client["Antigravity Desktop (Electron 2.33.0–2.39.0)"]
+    subgraph Client["Antigravity Desktop (Electron 2.33.0–2.40.0)"]
         UI["渲染层与两栏设置面板<br/>(customPreload.ts)"]
         IPC["主进程安全 IPC 桥 & 免重启热刷新<br/>(customIpc.ts · LS Connect RPC + Redux 同步)"]
         Desktop["运行时入口加固<br/>(desktop.ts · 恢复 CDP 调试端口)"]
@@ -197,7 +197,7 @@ antigravity-api-patch/
     │   │   ├── geminiNativeAdapter.ts                 # Vertex Express / AI Studio 规范化与 Gemini 4 Long Decode 续传
     │   │   └── anthropicAdapter.ts                    # Claude 4.6+ / MiniMax M3 自适应思考适配
     │   ├── proxy/                                     # 代理子系统（customRequest、requestOptions、translators/{openai,anthropic,google}）
-    │   └── __tests__/                                 # 46 组 Vitest 单元与夹具部署测试（1,203 passed）
+    │   └── __tests__/                                 # 46 组 Vitest 单元与夹具部署测试（1,207 passed）
     ├── dist/                                          # 与 src/ 严格同步的预编译 JS 产物（CI 自动校验一致性）
     ├── scripts/                                       # deploy.mjs / runtime-patch.mjs / doctor.mjs / update-preflight.mjs
     ├── docs/                                          # compatibility / configuration / providers / feature-parity 专题文档
@@ -214,7 +214,7 @@ antigravity-api-patch/
 ### 1. 环境要求
 
 - **Node.js `>= 22.12.0`**（推荐 **`>= 22.13.0`**，以自动解锁主题补丁基于 `node:sqlite` 的实时会话指标胶囊）
-- 独立桌面版 **Antigravity Desktop**（已验证支持 **`2.33.0`–`2.39.0`**）
+- 独立桌面版 **Antigravity Desktop**（已验证支持 **`2.33.0`–`2.40.0`**）
 - 执行补丁注入或还原前，请先**完全关闭 Antigravity 客户端与 `language_server` 进程**
 
 > [!IMPORTANT]

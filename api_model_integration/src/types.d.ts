@@ -201,6 +201,24 @@ declare module 'electron' {
     fromWebContents(webContents: unknown): BrowserWindowInstance | null;
   };
 
+  export interface BaseWindowInstance {
+    isDestroyed(): boolean;
+    webContents?: WebContentsType;
+    contentView?: {
+      addChildView?(view: unknown): void;
+      removeChildView?(view: unknown): void;
+      children?: Array<{ webContents?: WebContentsType }>;
+    };
+  }
+
+  export const BaseWindow:
+    | {
+        new (options?: Record<string, unknown>): BaseWindowInstance;
+        getAllWindows(): BaseWindowInstance[];
+        getFocusedWindow?(): BaseWindowInstance | null;
+      }
+    | undefined;
+
   export interface BrowserWindowInstance {
     isMinimized(): boolean;
     isMaximized(): boolean;

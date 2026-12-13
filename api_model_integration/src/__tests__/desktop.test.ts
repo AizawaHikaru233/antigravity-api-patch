@@ -120,6 +120,33 @@ describe('additive desktop integration', () => {
     );
   });
 
+  it('ignores webview popups, aux windows, and external-origin load failures', async () => {
+    const f = await fixture();
+    const popupEvents = new Map<string, (...args: unknown[]) => void>();
+    f.events.get('browser-window-created')!(
+      {},
+      {
+        __isWebviewPopupWindow: true,
+        isDestroyed: () => false,
+        webContents: { on: (name, callback) => popupEvents.set(name, callback) },
+      },
+    );
+    popupEvents.get('did-fail-load')!({}, -105, 'ERR_NAME_NOT_RESOLVED', 'http://127.0.0.1:2051/', true);
+    expect(f.showErrorBox).not.toHaveBeenCalled();
+
+    const normalEvents = new Map<string, (...args: unknown[]) => void>();
+    f.events.get('browser-window-created')!(
+      {},
+      {
+        isDestroyed: () => false,
+        webContents: { on: (name, callback) => normalEvents.set(name, callback) },
+      },
+    );
+    normalEvents.get('did-fail-load')!({}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://external.example.com/login', true);
+    normalEvents.get('did-fail-load')!({}, -105, 'ERR_FAILED', 'data:text/html,splash', true);
+    expect(f.showErrorBox).not.toHaveBeenCalled();
+  });
+
   it('appends --remote-debugging-port=0 once when not already present on app.commandLine', async () => {
     const hasSwitch = vi.fn().mockReturnValue(false);
     const appendSwitch = vi.fn();

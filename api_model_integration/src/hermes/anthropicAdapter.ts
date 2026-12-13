@@ -25,6 +25,7 @@ const NO_XHIGH_CLAUDE_SUBSTRINGS = ['claude-opus-4-6', 'claude-opus-4.6', 'claud
 
 const ANTHROPIC_OUTPUT_LIMITS: [string, number][] = [
   ['claude-fable', 128_000],
+  ['claude-opus-5', 128_000],
   ['claude-sonnet-5', 128_000],
   ['claude-opus-4-8', 128_000],
   ['claude-opus-4-7', 128_000],
