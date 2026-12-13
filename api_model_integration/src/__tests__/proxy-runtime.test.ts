@@ -1630,6 +1630,7 @@ describe('provider and configuration contracts', () => {
     expect(getProviderHeaders('openrouter', 'key').Authorization).toBe('Bearer key');
     expect(getProviderHeaders('gemini', 'AQ.key', 'google')['x-goog-api-key']).toBe('AQ.key');
     expect(getProviderHeaders('custom', 'key', 'responses').originator).toBe('codex_cli_rs');
+    expect(getProviderHeaders('custom', 'key', 'responses')['User-Agent']).toBe('codex_cli_rs/0.50.0');
     expect(getProviderHeaders('custom', 'key', 'openai').originator).toBeUndefined();
   });
 

@@ -90,8 +90,12 @@ export function getProviderHeaders(provider: string, apiKey = '', apiFormat?: Ap
   const format = resolveApiFormat(provider, apiFormat, apiUrl);
   if (format === 'anthropic') headers['anthropic-version'] = '2023-06-01';
   // Some Responses gateways only enable the Codex wire API for Codex clients.
-  // The originator header is what the Codex CLI sends and is harmless elsewhere.
-  if (format === 'responses') headers.originator = 'codex_cli_rs';
+  // The originator and Codex user agent are what the Codex CLI sends; both are
+  // harmless elsewhere and some gateways require the UA for tool calls.
+  if (format === 'responses') {
+    headers.originator = 'codex_cli_rs';
+    headers['User-Agent'] = 'codex_cli_rs/0.50.0';
+  }
   if (apiKey && apiKey !== 'none') {
     if (format === 'google') headers['x-goog-api-key'] = apiKey;
     else if (format === 'anthropic') headers['x-api-key'] = apiKey;
