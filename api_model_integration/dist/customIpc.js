@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.RENDERER_MODEL_REFRESH_SCRIPT = void 0;
 exports.configureLiveModelRefresh = configureLiveModelRefresh;
 exports.refreshLiveAntigravityModels = refreshLiveAntigravityModels;
+exports.collectRoleModelIds = collectRoleModelIds;
 exports.registerCustomModelHandlers = registerCustomModelHandlers;
 /** Hermes-style model configuration IPC channels (status, credentials, discovery, thinking levels, open config). */
 const electron = __importStar(require("electron"));
@@ -524,11 +525,36 @@ function buildStatusResponse(dataDirectory) {
         slotUsage: payload.slotUsage,
     };
 }
+/**
+ * The native Settings → Models → Orchestrator/Executor pickers resolve their
+ * available IDs from the `orchestrator-model-roles` experiment. Only custom
+ * models that have a native catalog placeholder can be selected there.
+ */
+function collectRoleModelIds(models) {
+    const ids = models
+        .filter((model) => model.nativePickerAvailable === true &&
+        typeof model.nativeCatalogId === 'string' &&
+        model.nativeCatalogId.startsWith('custom-'))
+        .map((model) => model.nativeCatalogId);
+    return [...new Set(ids)];
+}
 function asRecord(value) {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 function registerCustomModelHandlers() {
     const dataDir = getDataDirectory();
+    // Sync because the app preload resolves this before its first render.
+    if (typeof electron_1.ipcMain.on === 'function') {
+        electron_1.ipcMain.on('hermes:get-role-model-ids-sync', (event) => {
+            const reply = event;
+            try {
+                reply.returnValue = collectRoleModelIds(buildSnapshotPayload(dataDir).enrichedModels);
+            }
+            catch {
+                reply.returnValue = [];
+            }
+        });
+    }
     electron_1.ipcMain.handle('storage:get-custom-models', async () => {
         return buildSnapshotPayload(dataDir).enrichedModels;
     });

@@ -55,6 +55,18 @@ custom_providers:
 
 ---
 
+## Orchestrator / Executor Custom Models
+
+Enabled custom models that have a native catalog placeholder are also advertised to Antigravity's native **Settings → Models → Orchestrator / Executor** pickers.
+
+- The app preload resolves custom role IDs synchronously through `hermes:get-role-model-ids-sync`.
+- The main process returns the same `custom-*` native catalog IDs that are injected into `fetchAvailableModels`.
+- The preload adds those IDs to the native `orchestrator-model-roles` Mendel experiment before the picker consumes it.
+
+The selected model still routes through the regular custom proxy, so the configured `api_mode`, thinking levels, tools and prompt caching apply to orchestrator calls as well. A model without a native picker slot (`nativePickerAvailable: false`) is intentionally omitted.
+
+---
+
 ## Compact Display Naming & Inline Rename
 
 Unless overridden via `display_name` (or the **改名** button in Settings), `formatCompactModelDisplayName` formats every model as `<shortModel> [<shortTag>]` (for example `mimo-v2.6-pro [MiMo]`, `gemini-4-argon [Vertex]`, `nemotron-3-ultra-550b-a55b [NIM]`).

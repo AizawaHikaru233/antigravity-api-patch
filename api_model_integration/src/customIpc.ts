@@ -542,12 +542,41 @@ function buildStatusResponse(dataDirectory: string) {
   };
 }
 
+/**
+ * The native Settings → Models → Orchestrator/Executor pickers resolve their
+ * available IDs from the `orchestrator-model-roles` experiment. Only custom
+ * models that have a native catalog placeholder can be selected there.
+ */
+export function collectRoleModelIds(models: ReadonlyArray<Record<string, unknown>>): string[] {
+  const ids = models
+    .filter(
+      (model) =>
+        model.nativePickerAvailable === true &&
+        typeof model.nativeCatalogId === 'string' &&
+        model.nativeCatalogId.startsWith('custom-'),
+    )
+    .map((model) => model.nativeCatalogId as string);
+  return [...new Set(ids)];
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 export function registerCustomModelHandlers(): void {
   const dataDir = getDataDirectory();
+
+  // Sync because the app preload resolves this before its first render.
+  if (typeof ipcMain.on === 'function') {
+    ipcMain.on('hermes:get-role-model-ids-sync', (event) => {
+      const reply = event as unknown as { returnValue: unknown };
+      try {
+        reply.returnValue = collectRoleModelIds(buildSnapshotPayload(dataDir).enrichedModels);
+      } catch {
+        reply.returnValue = [];
+      }
+    });
+  }
 
   ipcMain.handle('storage:get-custom-models', async () => {
     return buildSnapshotPayload(dataDir).enrichedModels;
