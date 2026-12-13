@@ -288,6 +288,14 @@ function stripReasoningFields(result: Record<string, unknown>, format: ApiFormat
     return;
   }
 
+  if (format === 'responses') {
+    delete result.reasoning_effort;
+    delete result.reasoning_split;
+    delete result.thinking;
+    delete result.reasoning;
+    return;
+  }
+
   delete result.reasoning_effort;
   delete result.reasoning_split;
   delete result.thinking;
@@ -410,6 +418,51 @@ export function applyRequestOptionsWithRouting(
       }
     }
     result.generationConfig = generation;
+  } else if (format === 'responses') {
+    result.stream = stream;
+    if (model.maxOutputTokens !== undefined && result.max_output_tokens === undefined) {
+      result.max_output_tokens = model.maxOutputTokens;
+    }
+    const externalName = (model.externalModelName || model.name || '').replace(/^models\//, '');
+
+    if (effectiveCompaction === undefined && overrideEffort === null) {
+      stripReasoningFields(result, 'responses');
+      if (model.reasoningEffort) {
+        effortResolution = {
+          requested: model.reasoningEffort,
+          stripped: true,
+          redirected: true,
+          source: 'runtime',
+          wireMode: 'reasoning_effort',
+          reason: '接口不支持思考强度参数，已自动剥离',
+        };
+      }
+      return { payload: result, ...(effortResolution ? { effortResolution } : {}) };
+    }
+
+    if (effectiveCompaction === undefined && targetEffort !== undefined) {
+      effortResolution = resolveEffectiveEffort(
+        model.provider,
+        externalName,
+        model.apiUrl,
+        targetEffort,
+        'openai',
+        overrideEffort !== undefined,
+        model.supportedEfforts,
+      );
+      const wireEff = effortResolution.effective ?? targetEffort;
+      if (effortResolution.stripped) {
+        stripReasoningFields(result, 'responses');
+      } else {
+        const existingReasoning =
+          result.reasoning && typeof result.reasoning === 'object' && !Array.isArray(result.reasoning)
+            ? { ...(result.reasoning as Record<string, unknown>) }
+            : {};
+        delete result.reasoning_effort;
+        result.reasoning =
+          wireEff === 'none' ? { ...existingReasoning, effort: 'none' } : { ...existingReasoning, effort: wireEff };
+      }
+    }
   } else {
     result.stream = stream;
     if (model.maxOutputTokens !== undefined) {

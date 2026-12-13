@@ -345,6 +345,32 @@ class StreamUsageTracker {
                 this.total = (this.prompt ?? 0) + (this.candidates ?? 0);
             return true;
         }
+        if (format === 'responses') {
+            const response = asRecord(chunk.response);
+            const u = asRecord(response?.usage) ?? asRecord(chunk.usage);
+            if (!u)
+                return false;
+            const input = nonNegativeFinite(u.input_tokens);
+            const output = nonNegativeFinite(u.output_tokens);
+            const total = nonNegativeFinite(u.total_tokens);
+            const cached = nonNegativeFinite(asRecord(u.input_tokens_details)?.cached_tokens);
+            if (input === undefined && output === undefined && total === undefined && cached === undefined) {
+                return false;
+            }
+            this.hasData = true;
+            this.format = 'openai';
+            if (input !== undefined)
+                this.prompt = input;
+            if (output !== undefined)
+                this.candidates = output;
+            if (cached !== undefined)
+                this.cached = cached;
+            if (total !== undefined)
+                this.total = total;
+            else if (input !== undefined || output !== undefined)
+                this.total = (this.prompt ?? 0) + (this.candidates ?? 0);
+            return true;
+        }
         const u = asRecord(chunk.usage) ?? asRecord(asRecord(chunk.message)?.usage);
         if (!u)
             return false;
@@ -586,6 +612,20 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         const body = (0, requestOptions_1.trimContext)(guardedBody, model.contextWindow, outputBudget);
                         const applied = (0, requestOptions_1.applyRequestOptionsWithRouting)(registry.translateRequest(model.provider, body, externalName, format, stateKey, model.apiUrl), model, format, isStream, compactionEffort, reasoningOverride);
                         payload = applied.payload;
+                        if (format === 'responses') {
+                            const bodyRecord = originalBody;
+                            const identity = bodyRecord.conversationId || bodyRecord.sessionId;
+                            const cacheSeed = identity
+                                ? String(identity)
+                                : (0, crypto_1.createHash)('sha256')
+                                    .update(JSON.stringify({ instructions: payload.instructions, tools: payload.tools }))
+                                    .digest('hex');
+                            payload.prompt_cache_key = (0, crypto_1.createHash)('sha256')
+                                .update(`antigravity-responses:${model.name}:${cacheSeed}`)
+                                .digest('hex')
+                                .slice(0, 64);
+                            payload.prompt_cache_retention = '24h';
+                        }
                         lastEffortResolution = applied.effortResolution;
                         const target = model.rawUrl
                             ? model.apiUrl
@@ -978,13 +1018,15 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                 }
                                 const mapped = registry.translateStreamChunk(model.provider, chunk, stateKey, format, stateKey, toolSchemas, artifactContext, model.apiUrl);
                                 if (mapped) {
-                                    if (format === 'openai')
+                                    if (format === 'openai' || format === 'responses')
                                         observeCandidate(mapped);
                                     if (mapped.content?.parts?.length)
                                         emitted = true;
                                     const terminalCandidate = Boolean(mapped.finishReason && mapped.finishReason !== 'OTHER');
                                     if (terminalCandidate)
                                         finalReason = true;
+                                    if (terminalCandidate && format === 'responses')
+                                        terminal = true;
                                     const chunkUsage = format === 'google'
                                         ? chunk.usageMetadata && typeof chunk.usageMetadata === 'object'
                                             ? chunk.usageMetadata
@@ -1123,7 +1165,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         const mapped = registry.translateResponse(model.provider, parsed, stateKey, format, toolSchemas, artifactContext, model.apiUrl);
                         if (!mapped?.candidates?.length)
                             throw new UpstreamError('Upstream returned no candidates.');
-                        if (format === 'openai')
+                        if (format === 'openai' || format === 'responses')
                             for (const candidate of mapped.candidates)
                                 observeCandidate(candidate);
                         if (kind === 'generation-test' &&
@@ -1143,7 +1185,13 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                     tracker.observe({ usage: parsed.usage }, format);
                                     return tracker.snapshot();
                                 })()
-                                : undefined;
+                                : format === 'responses' && parsed.usage && typeof parsed.usage === 'object'
+                                    ? (() => {
+                                        const tracker = new StreamUsageTracker();
+                                        tracker.observe({ usage: parsed.usage }, 'responses');
+                                        return tracker.snapshot();
+                                    })()
+                                    : undefined;
                         if (isStream) {
                             const lastIdx = mapped.candidates.length - 1;
                             for (let i = 0; i < mapped.candidates.length; i++) {

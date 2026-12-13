@@ -330,7 +330,7 @@ export function sanitizePayloadForDump(value: unknown): unknown {
 /** Accumulates provider usage across streaming SSE events (including null-mapped usage chunks). */
 export class StreamUsageTracker {
   private hasData = false;
-  private format: 'openai' | 'anthropic' | 'google' | undefined;
+  private format: 'openai' | 'anthropic' | 'google' | 'responses' | undefined;
   private prompt: number | undefined;
   private candidates: number | undefined;
   private total: number | undefined;
@@ -340,7 +340,7 @@ export class StreamUsageTracker {
   private anthCacheRead: number | undefined;
   private anthCacheCreate: number | undefined;
 
-  observe(chunk: Record<string, unknown>, format: 'openai' | 'anthropic' | 'google'): boolean {
+  observe(chunk: Record<string, unknown>, format: 'openai' | 'anthropic' | 'google' | 'responses'): boolean {
     if (format === 'google') {
       const meta = asRecord(chunk.usageMetadata);
       if (!meta) return false;
@@ -365,6 +365,27 @@ export class StreamUsageTracker {
       if (cached !== undefined) this.cached = cached;
       if (t !== undefined) this.total = t;
       else if (p !== undefined || c !== undefined) this.total = (this.prompt ?? 0) + (this.candidates ?? 0);
+      return true;
+    }
+
+    if (format === 'responses') {
+      const response = asRecord(chunk.response);
+      const u = asRecord(response?.usage) ?? asRecord(chunk.usage);
+      if (!u) return false;
+      const input = nonNegativeFinite(u.input_tokens);
+      const output = nonNegativeFinite(u.output_tokens);
+      const total = nonNegativeFinite(u.total_tokens);
+      const cached = nonNegativeFinite(asRecord(u.input_tokens_details)?.cached_tokens);
+      if (input === undefined && output === undefined && total === undefined && cached === undefined) {
+        return false;
+      }
+      this.hasData = true;
+      this.format = 'openai';
+      if (input !== undefined) this.prompt = input;
+      if (output !== undefined) this.candidates = output;
+      if (cached !== undefined) this.cached = cached;
+      if (total !== undefined) this.total = total;
+      else if (input !== undefined || output !== undefined) this.total = (this.prompt ?? 0) + (this.candidates ?? 0);
       return true;
     }
 
@@ -626,6 +647,20 @@ export async function runCustomModelRequest(
               reasoningOverride,
             );
             payload = applied.payload;
+            if (format === 'responses') {
+              const bodyRecord = originalBody as unknown as Record<string, unknown>;
+              const identity = bodyRecord.conversationId || bodyRecord.sessionId;
+              const cacheSeed = identity
+                ? String(identity)
+                : createHash('sha256')
+                    .update(JSON.stringify({ instructions: payload.instructions, tools: payload.tools }))
+                    .digest('hex');
+              payload.prompt_cache_key = createHash('sha256')
+                .update(`antigravity-responses:${model.name}:${cacheSeed}`)
+                .digest('hex')
+                .slice(0, 64);
+              payload.prompt_cache_retention = '24h';
+            }
             lastEffortResolution = applied.effortResolution;
             const target = model.rawUrl
               ? model.apiUrl
@@ -1085,10 +1120,11 @@ export async function runCustomModelRequest(
                   finishReason?: string;
                 } | null;
                 if (mapped) {
-                  if (format === 'openai') observeCandidate(mapped);
+                  if (format === 'openai' || format === 'responses') observeCandidate(mapped);
                   if (mapped.content?.parts?.length) emitted = true;
                   const terminalCandidate = Boolean(mapped.finishReason && mapped.finishReason !== 'OTHER');
                   if (terminalCandidate) finalReason = true;
+                  if (terminalCandidate && format === 'responses') terminal = true;
                   const chunkUsage =
                     format === 'google'
                       ? chunk.usageMetadata && typeof chunk.usageMetadata === 'object'
@@ -1236,7 +1272,8 @@ export async function runCustomModelRequest(
               candidates?: unknown[];
             };
             if (!mapped?.candidates?.length) throw new UpstreamError('Upstream returned no candidates.');
-            if (format === 'openai') for (const candidate of mapped.candidates) observeCandidate(candidate);
+            if (format === 'openai' || format === 'responses')
+              for (const candidate of mapped.candidates) observeCandidate(candidate);
             if (
               kind === 'generation-test' &&
               !mapped.candidates.some((candidate) => {
@@ -1267,7 +1304,13 @@ export async function runCustomModelRequest(
                       tracker.observe({ usage: parsed.usage }, format);
                       return tracker.snapshot();
                     })()
-                  : undefined;
+                  : format === 'responses' && parsed.usage && typeof parsed.usage === 'object'
+                    ? (() => {
+                        const tracker = new StreamUsageTracker();
+                        tracker.observe({ usage: parsed.usage }, 'responses');
+                        return tracker.snapshot();
+                      })()
+                      : undefined;
             if (isStream) {
               const lastIdx = mapped.candidates.length - 1;
               for (let i = 0; i < mapped.candidates.length; i++) {
