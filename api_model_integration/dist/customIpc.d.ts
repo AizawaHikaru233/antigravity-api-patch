@@ -27,6 +27,12 @@ export declare const RENDERER_MODEL_REFRESH_SCRIPT = "(async function () {\n  tr
  * so rapid checkbox toggling never races or drops the final state.
  */
 export declare function refreshLiveAntigravityModels(sender?: HubWebContentsLike): Promise<LiveRefreshResult>;
+/**
+ * The native Settings → Models → Orchestrator/Executor pickers resolve their
+ * available IDs from the `orchestrator-model-roles` experiment. Only custom
+ * models that have a native catalog placeholder can be selected there.
+ */
+export declare function collectRoleModelIds(models: ReadonlyArray<Record<string, unknown>>): string[];
 export declare function registerCustomModelHandlers(): void;
 export {};
 //# sourceMappingURL=customIpc.d.ts.map
