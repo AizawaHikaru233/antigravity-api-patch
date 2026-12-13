@@ -1862,4 +1862,90 @@ describe('provider and configuration contracts', () => {
     expect(seenPayloads[1].system).toBe('System rules');
     expect(JSON.stringify(seenPayloads[1])).not.toContain('cache_control');
   });
+
+  it('injects prompt_cache_key and stream_options for OpenAI streams and recovers from 400 rejections', async () => {
+    clearDiagnostics();
+    const seenPayloads: Record<string, unknown>[] = [];
+    const upstream = await serve(async (req, res) => {
+      const payload = await body(req);
+      seenPayloads.push(payload);
+      if (seenPayloads.length === 1) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Unknown parameter: stream_options.include_usage' } }));
+        return;
+      }
+      if (seenPayloads.length === 2) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Unsupported parameter: prompt_cache_key' } }));
+        return;
+      }
+      if (seenPayloads.length === 3) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Unsupported parameter: temperature is not supported' } }));
+        return;
+      }
+      res.setHeader('Content-Type', 'text/event-stream');
+      sse(res, { choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] });
+      sse(res, {
+        choices: [],
+        usage: { prompt_tokens: 80, completion_tokens: 5, total_tokens: 85, prompt_cache_hit_tokens: 64 },
+      });
+      sse(res, '[DONE]');
+      res.end();
+    });
+    const chatModel = model(upstream, { provider: 'deepseek', apiFormat: 'openai', maxRetries: 0 });
+    const url = await serve((_req, res) => {
+      void runCustomModelRequest(
+        res,
+        chatModel,
+        {
+          labels: { cascade_id: 'conv-cache-test' },
+          contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+        } as GeminiBody,
+        true,
+        [chatModel],
+        false,
+      );
+    });
+    const response = await fetch(url);
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(seenPayloads).toHaveLength(4);
+    expect(seenPayloads[0].stream_options).toEqual({ include_usage: true });
+    expect(typeof seenPayloads[0].prompt_cache_key).toBe('string');
+    expect(seenPayloads[1].stream_options).toBeUndefined();
+    expect(seenPayloads[2].prompt_cache_key).toBeUndefined();
+    expect(seenPayloads[3].temperature).toBeUndefined();
+    expect(getDiagnostics().requests[0]).toMatchObject({ inputTokens: 80, outputTokens: 5, cachedTokens: 64 });
+  });
+
+  it('overrides default max_output_tokens with model.maxOutputTokens and strips temperature when Responses reasoning is active', () => {
+    const translated = translateRequest(
+      'openai',
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      'gpt-6.3-astra',
+      'responses',
+    ) as Record<string, unknown>;
+    expect(translated.max_output_tokens).toBe(4000);
+    expect(translated.temperature).toBe(0.7);
+
+    const configured = model('https://api.openai.com/v1', {
+      provider: 'openai',
+      apiFormat: 'responses',
+      maxOutputTokens: 131072,
+      reasoningEffort: 'high',
+    });
+    const applied = applyRequestOptions(translated, configured, 'responses', true);
+    expect(applied.max_output_tokens).toBe(131072);
+    expect(applied.reasoning).toEqual({ effort: 'high' });
+    expect(applied.temperature).toBeUndefined();
+    expect(
+      getProviderUrl(
+        'https://chatgpt.com/backend-api/codex',
+        'gpt-6.3-astra',
+        true,
+        getTranslator('openai', 'responses', 'https://chatgpt.com/backend-api/codex'),
+      ),
+    ).toBe('https://chatgpt.com/backend-api/codex/responses');
+  });
 });

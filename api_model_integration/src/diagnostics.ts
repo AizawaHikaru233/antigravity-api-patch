@@ -62,7 +62,7 @@ export function beginDiagnosticRequest(input: {
         const u = object(data.usage);
         update('inputTokens', u.prompt_tokens);
         update('outputTokens', u.completion_tokens);
-        update('cachedTokens', object(u.prompt_tokens_details).cached_tokens);
+        update('cachedTokens', object(u.prompt_tokens_details).cached_tokens ?? u.prompt_cache_hit_tokens);
       } else if (format === 'responses') {
         const u = object(data.usage);
         update('inputTokens', u.input_tokens);

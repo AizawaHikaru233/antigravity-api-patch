@@ -373,7 +373,7 @@ function applyRequestOptionsWithRouting(payload, model, format, stream, compacti
     }
     else if (format === 'responses') {
         result.stream = stream;
-        if (model.maxOutputTokens !== undefined && result.max_output_tokens === undefined) {
+        if (model.maxOutputTokens !== undefined) {
             result.max_output_tokens = model.maxOutputTokens;
         }
         const externalName = (model.externalModelName || model.name || '').replace(/^models\//, '');
@@ -404,6 +404,8 @@ function applyRequestOptionsWithRouting(payload, model, format, stream, compacti
                 delete result.reasoning_effort;
                 result.reasoning =
                     wireEff === 'none' ? { ...existingReasoning, effort: 'none' } : { ...existingReasoning, effort: wireEff };
+                if (wireEff !== 'none')
+                    delete result.temperature;
             }
         }
     }
