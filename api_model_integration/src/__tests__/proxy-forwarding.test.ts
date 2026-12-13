@@ -18,6 +18,7 @@ import * as modelCatalog from '../proxy/modelCatalog';
 import * as modelIdentity from '../modelIdentity';
 import * as customRequest from '../proxy/customRequest';
 import type { ProxyStartOptions } from '../proxy';
+import * as systemProxy from '../proxy/systemProxy';
 
 vi.mock('electron-log', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
@@ -82,6 +83,7 @@ async function fixture(
     'electron-log': log,
     './proxy/shared': { startCleanupInterval: vi.fn(), stopCleanupInterval: vi.fn() },
     './proxy/modelUtils': {},
+    './proxy/systemProxy': systemProxy,
     './proxy/modelCatalog': modelCatalog,
     './modelIdentity': modelIdentity,
     './hermes/configLoader': {

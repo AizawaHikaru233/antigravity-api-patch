@@ -42,6 +42,7 @@ exports.isNonChatModelId = isNonChatModelId;
 exports.readDiscoveryCache = readDiscoveryCache;
 exports.lookupCachedSupportedEfforts = lookupCachedSupportedEfforts;
 exports.discoverProviderModels = discoverProviderModels;
+const systemProxy_1 = require("../proxy/systemProxy");
 const fs = __importStar(require("node:fs"));
 const http = __importStar(require("node:http"));
 const https = __importStar(require("node:https"));
@@ -234,7 +235,7 @@ function fetchJsonOnce(urlStr, headers, timeoutMs, allowUnauthorized, initialOri
                 'User-Agent': 'Antigravity-Hermes/1.0',
                 ...requestHeaders,
             },
-            agent: false,
+            agent: (0, systemProxy_1.getSystemProxyAgent)(parsed, true),
             timeout: timeoutMs,
             ...(parsed.protocol === 'https:' ? { rejectUnauthorized: !allowUnauthorized } : {}),
         }, (res) => {

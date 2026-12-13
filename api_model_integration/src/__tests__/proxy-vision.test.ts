@@ -18,6 +18,7 @@ import * as modelCatalog from '../proxy/modelCatalog';
 import * as modelIdentity from '../modelIdentity';
 import * as customRequest from '../proxy/customRequest';
 import { listenProxy } from '../proxy/listen';
+import * as systemProxy from '../proxy/systemProxy';
 
 vi.mock('electron-log', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
@@ -73,6 +74,7 @@ async function fixture(models: CustomModel[]) {
     'electron-log': { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
     './proxy/shared': shared,
     './proxy/modelUtils': modelUtils,
+    './proxy/systemProxy': systemProxy,
     './proxy/modelCatalog': modelCatalog,
     './proxy/subagentRouting': subagentRoutingModule,
     './proxy/subagentModels': subagentModels,

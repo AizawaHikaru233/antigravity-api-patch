@@ -18,6 +18,7 @@ import {
 } from '../hermes/geminiNativeAdapter';
 import { beginDiagnosticRequest } from '../diagnostics';
 import * as registry from './registry';
+import { getSystemProxyAgent } from './systemProxy';
 import { CircuitBreaker } from './circuitBreaker';
 import {
   appendModelSystemPrompt,
@@ -853,7 +854,7 @@ export async function runCustomModelRequest(
                   method: 'POST',
                   headers,
                   rejectUnauthorized: !model.allowUnauthorized,
-                  ...(freshSocket ? { agent: false } : {}),
+                  agent: getSystemProxyAgent(url, freshSocket),
                 },
                 (resMsg) => {
                   activeUpstreamRes = resMsg;

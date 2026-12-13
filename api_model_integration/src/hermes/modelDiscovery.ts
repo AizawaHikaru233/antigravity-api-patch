@@ -4,6 +4,7 @@
  * Zero runtime dependency on Hermes Agent or Python; never persists raw secrets in cache.
  */
 
+import { getSystemProxyAgent } from '../proxy/systemProxy';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -291,7 +292,7 @@ function fetchJsonOnce(
           'User-Agent': 'Antigravity-Hermes/1.0',
           ...requestHeaders,
         },
-        agent: false,
+        agent: getSystemProxyAgent(parsed, true),
         timeout: timeoutMs,
         ...(parsed.protocol === 'https:' ? { rejectUnauthorized: !allowUnauthorized } : {}),
       },

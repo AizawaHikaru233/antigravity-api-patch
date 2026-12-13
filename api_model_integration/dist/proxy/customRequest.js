@@ -55,6 +55,7 @@ const providerRegistry_1 = require("../hermes/providerRegistry");
 const geminiNativeAdapter_1 = require("../hermes/geminiNativeAdapter");
 const diagnostics_1 = require("../diagnostics");
 const registry = __importStar(require("./registry"));
+const systemProxy_1 = require("./systemProxy");
 const circuitBreaker_1 = require("./circuitBreaker");
 const requestOptions_1 = require("./requestOptions");
 const reasoningPolicy_1 = require("../hermes/reasoningPolicy");
@@ -789,7 +790,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                 method: 'POST',
                                 headers,
                                 rejectUnauthorized: !model.allowUnauthorized,
-                                ...(freshSocket ? { agent: false } : {}),
+                                agent: (0, systemProxy_1.getSystemProxyAgent)(url, freshSocket),
                             }, (resMsg) => {
                                 activeUpstreamRes = resMsg;
                                 resolve(resMsg);

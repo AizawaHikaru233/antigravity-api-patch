@@ -25,6 +25,12 @@
 - **协议转换与稳定性防线**：原生保留 `thoughtSignature` 400 自动修复、Gemini 4 Long Decode 多跳续传（`continuationToken`）、推理耗尽 `max_tokens` 时正确透传 `MAX_TOKENS`（避免空输出报错）及本地回环安全校验。
 - **可选主题与上下文监控守护（`theme-patch`）**：支持基于 `hermes_models.yaml` 的上下文上限与消费估算徽章（[`theme-patch/README.md`](theme-patch/README.md)）。
 
+## 系统代理
+
+桌面端的模型发现、对话、Google 转发和文件下载默认跟随 Electron 系统代理。每次请求都按目标地址重新解析，支持 HTTP/HTTPS CONNECT 和免认证 SOCKS5。系统规则返回 `DIRECT` 时直连。代理连接失败时按系统给出的顺序尝试后续线路，未指定直连时不自动绕过代理。
+
+本机、私有 IP 和 `.local` 地址默认直连。单独运行的 Node.js 工具没有桌面会话，使用原有网络设置。
+
 ## 相关文档
 
 | 主题 | 文档 |

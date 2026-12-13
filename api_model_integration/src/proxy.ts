@@ -145,6 +145,7 @@ import {
 // Model configuration & capability detection
 import { detectModelCapabilities, nativeCatalogCapabilities, nativeModelExperiments } from './proxy/modelUtils';
 import { CloudCodeRouting } from './proxy/cloudCodeRouting';
+import { getSystemProxyAgent } from './proxy/systemProxy';
 import {
   buildCustomGroupedModels,
   catalogDisplayNames,
@@ -549,7 +550,7 @@ function forwardCloudCodeCatalog(
     {
       method: req.method,
       headers: fwdHeaders as Record<string, string>,
-      ...(retriedTransport ? { agent: false } : {}),
+      agent: getSystemProxyAgent(parsedUrl, retriedTransport),
     },
     (googleRes) => {
       responseReceived = true;
@@ -677,7 +678,7 @@ function forwardCloudCodeExperiments(
 
   const googleReq = https.request(
     parsedUrl,
-    { method: req.method, headers: fwdHeaders as Record<string, string> },
+    { method: req.method, headers: fwdHeaders as Record<string, string>, agent: getSystemProxyAgent(parsedUrl) },
     (googleRes) => {
       const chunks: Buffer[] = [];
       let length = 0;
@@ -969,7 +970,7 @@ function forwardToGoogle(
   const options: https.RequestOptions = {
     method: req.method,
     headers: headers as Record<string, string>,
-    ...(retriedTransport ? { agent: false } : {}),
+    agent: getSystemProxyAgent(parsedUrl, retriedTransport),
   };
 
   let nativeResponse: http.IncomingMessage | undefined;
@@ -1258,6 +1259,7 @@ function downloadFileContent(url: string, authHeader: string): Promise<string> {
         method: 'GET',
         headers: { Authorization: authHeader },
         timeout: 30000,
+        agent: getSystemProxyAgent(u),
       },
       (res) => {
         res.on('error', reject);
@@ -1739,7 +1741,11 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): voi
       delete mdlHeaders['connection'];
       delete mdlHeaders['accept-encoding'];
 
-      const mdlOptions: https.RequestOptions = { method: 'GET', headers: mdlHeaders as Record<string, string> };
+      const mdlOptions: https.RequestOptions = {
+        method: 'GET',
+        headers: mdlHeaders as Record<string, string>,
+        agent: getSystemProxyAgent(parsedUrl),
+      };
 
       const canWriteModelsResponse = (): boolean =>
         !stoppingProxy && !res.headersSent && !res.writableEnded && !res.destroyed && !res.socket?.destroyed;

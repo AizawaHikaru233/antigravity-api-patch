@@ -103,6 +103,7 @@ const shared_1 = require("./proxy/shared");
 // Model configuration & capability detection
 const modelUtils_1 = require("./proxy/modelUtils");
 const cloudCodeRouting_1 = require("./proxy/cloudCodeRouting");
+const systemProxy_1 = require("./proxy/systemProxy");
 const modelCatalog_1 = require("./proxy/modelCatalog");
 const modelIdentity_1 = require("./modelIdentity");
 const configLoader_1 = require("./hermes/configLoader");
@@ -453,7 +454,7 @@ function forwardCloudCodeCatalog(req, res, body, targetUrl, retriedTransport = f
     const googleReq = https.request(parsedUrl, {
         method: req.method,
         headers: fwdHeaders,
-        ...(retriedTransport ? { agent: false } : {}),
+        agent: (0, systemProxy_1.getSystemProxyAgent)(parsedUrl, retriedTransport),
     }, (googleRes) => {
         responseReceived = true;
         const chunks = [];
@@ -568,7 +569,7 @@ function forwardCloudCodeExperiments(req, res, body, targetUrl, roleIds) {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: { message } }));
     };
-    const googleReq = https.request(parsedUrl, { method: req.method, headers: fwdHeaders }, (googleRes) => {
+    const googleReq = https.request(parsedUrl, { method: req.method, headers: fwdHeaders, agent: (0, systemProxy_1.getSystemProxyAgent)(parsedUrl) }, (googleRes) => {
         const chunks = [];
         let length = 0;
         let overflow = false;
@@ -830,7 +831,7 @@ function forwardToGoogle(req, res, reqBody, nativeSubagent, cloudCodeOrigin, ret
     const options = {
         method: req.method,
         headers: headers,
-        ...(retriedTransport ? { agent: false } : {}),
+        agent: (0, systemProxy_1.getSystemProxyAgent)(parsedUrl, retriedTransport),
     };
     let nativeResponse;
     let responseReceived = false;
@@ -1120,6 +1121,7 @@ function downloadFileContent(url, authHeader) {
             method: 'GET',
             headers: { Authorization: authHeader },
             timeout: 30000,
+            agent: (0, systemProxy_1.getSystemProxyAgent)(u),
         }, (res) => {
             res.on('error', reject);
             if (res.statusCode !== 200) {
@@ -1547,7 +1549,11 @@ function handleRequest(req, res) {
             mdlHeaders['host'] = 'generativelanguage.googleapis.com';
             delete mdlHeaders['connection'];
             delete mdlHeaders['accept-encoding'];
-            const mdlOptions = { method: 'GET', headers: mdlHeaders };
+            const mdlOptions = {
+                method: 'GET',
+                headers: mdlHeaders,
+                agent: (0, systemProxy_1.getSystemProxyAgent)(parsedUrl),
+            };
             const canWriteModelsResponse = () => !stoppingProxy && !res.headersSent && !res.writableEnded && !res.destroyed && !res.socket?.destroyed;
             const sendCustomModelsFallback = () => {
                 if (!canWriteModelsResponse())

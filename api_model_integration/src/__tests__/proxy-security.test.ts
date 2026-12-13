@@ -18,6 +18,7 @@ import * as subagentModels from '../proxy/subagentModels';
 import * as nativeSubagentResponse from '../proxy/nativeSubagentResponse';
 import { listenProxy } from '../proxy/listen';
 import type { ProxyStartOptions } from '../proxy';
+import * as systemProxy from '../proxy/systemProxy';
 
 vi.mock('electron-log', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 const compiled = ts.transpileModule(fs.readFileSync('src/proxy.ts', 'utf8'), {
@@ -108,6 +109,7 @@ async function fixture(options: ProxyStartOptions = {}) {
     'electron-log': { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     './proxy/shared': shared,
     './proxy/modelUtils': modelUtils,
+    './proxy/systemProxy': systemProxy,
     './proxy/modelCatalog': modelCatalog,
     './modelIdentity': modelIdentity,
     './hermes/configLoader': { loadHermesModels: () => ({ models: fixtureModels, redactedModels: [], warnings: [] }) },

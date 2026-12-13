@@ -10,6 +10,7 @@ import ts from 'typescript';
 import type { ProxyStartOptions } from '../proxy';
 import * as loopbackSecurity from '../proxy/loopbackSecurity';
 import * as listener from '../proxy/listen';
+import * as systemProxy from '../proxy/systemProxy';
 
 // Run the production listener and shutdown code with real sockets. The model
 // transports are unused: these fixtures simulate a native stream or partial body.
@@ -25,6 +26,7 @@ const dependencies: Record<string, unknown> = {
   'electron-log': { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
   './proxy/shared': { startCleanupInterval: vi.fn(), stopCleanupInterval: vi.fn() },
   './proxy/modelUtils': {},
+  './proxy/systemProxy': systemProxy,
   './proxy/cloudCodeRouting': {},
   './proxy/modelCatalog': {},
   './modelIdentity': {},

@@ -16,6 +16,7 @@ import * as modelCatalog from '../proxy/modelCatalog';
 import { runCustomModelRequest } from '../proxy/customRequest';
 import { stopCleanupInterval } from '../proxy/shared';
 import { allocateModelIdentities, IdentityModel } from '../modelIdentity';
+import * as systemProxy from '../proxy/systemProxy';
 
 const identityDirectories: string[] = [];
 afterAll(() => {
@@ -94,6 +95,7 @@ function requestModels(
     'electron-log': { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     './proxy/shared': {},
     './proxy/modelUtils': { detectModelCapabilities, nativeCatalogCapabilities, nativeModelExperiments },
+    './proxy/systemProxy': systemProxy,
     './proxy/modelCatalog': modelCatalog,
     './proxy/subagentRouting': subagentRoutingModule,
     './proxy/subagentModels': subagentModels,

@@ -20,6 +20,7 @@ import * as subagentModels from '../proxy/subagentModels';
 import * as nativeSubagentResponse from '../proxy/nativeSubagentResponse';
 import { loadHermesModels } from '../hermes/configLoader';
 import type { ProxyStartOptions } from '../proxy';
+import * as systemProxy from '../proxy/systemProxy';
 
 vi.mock('electron-log', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
@@ -87,6 +88,7 @@ async function proxyFixture(
     'electron-log': log,
     './proxy/shared': { startCleanupInterval: vi.fn(), stopCleanupInterval: vi.fn() },
     './proxy/modelUtils': modelUtils,
+    './proxy/systemProxy': systemProxy,
     './proxy/modelCatalog': modelCatalog,
     './modelIdentity': modelIdentity,
     './hermes/configLoader': {
