@@ -1629,6 +1629,8 @@ describe('provider and configuration contracts', () => {
     expect(getProviderHeaders('anthropic', '')['anthropic-version']).toBe('2023-06-01');
     expect(getProviderHeaders('openrouter', 'key').Authorization).toBe('Bearer key');
     expect(getProviderHeaders('gemini', 'AQ.key', 'google')['x-goog-api-key']).toBe('AQ.key');
+    expect(getProviderHeaders('custom', 'key', 'responses').originator).toBe('codex_cli_rs');
+    expect(getProviderHeaders('custom', 'key', 'openai').originator).toBeUndefined();
   });
 
   it('normalizes paths and switches native Gemini methods without double slash or duplicate model segments', () => {
