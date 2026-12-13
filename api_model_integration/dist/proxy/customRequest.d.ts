@@ -43,7 +43,7 @@ export declare class StreamUsageTracker {
     private anthInput;
     private anthCacheRead;
     private anthCacheCreate;
-    observe(chunk: Record<string, unknown>, format: 'openai' | 'anthropic' | 'google'): boolean;
+    observe(chunk: Record<string, unknown>, format: 'openai' | 'anthropic' | 'google' | 'responses'): boolean;
     snapshot(): UsageMetadata | undefined;
     hasCompletionUsage(): boolean;
 }

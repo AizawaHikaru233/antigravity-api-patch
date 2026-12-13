@@ -211,6 +211,8 @@ function apiModeToFormat(apiMode) {
         return 'google';
     if (apiMode === 'anthropic_messages')
         return 'anthropic';
+    if (apiMode === 'codex_responses')
+        return 'responses';
     return 'openai';
 }
 function resolveApiFormat(provider, override, apiUrl = '') {

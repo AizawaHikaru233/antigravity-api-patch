@@ -85,6 +85,14 @@ export function isGeminiLevelFamily(modelName: string): boolean {
   return (version !== null && Number(version[1]) >= 3) || /(?:argon|carbon|hydrogen|neon)/.test(bareName);
 }
 
+function applyResponsesEffort(result: Record<string, unknown>, effort: string): void {
+  const current = result.reasoning;
+  const options = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
+  delete result.reasoning_effort;
+  result.reasoning = { ...options, effort };
+  if (effort !== 'none') delete result.temperature;
+}
+
 function applyCompactionEffort(
   result: Record<string, unknown>,
   model: CustomModel,
@@ -110,7 +118,10 @@ function applyCompactionEffort(
     else delete result.output_config;
   }
   const budget = { none: 0, minimal: 1024, low: 1024, medium: 4096, high: 8192, xhigh: 16384, max: 24576 }[effort];
-  if (format === 'openai') {
+  if (format === 'responses') {
+    result.reasoning = reasoning;
+    applyResponsesEffort(result, effort);
+  } else if (format === 'openai') {
     // OpenRouter's unified reasoning object also covers non-OpenAI models.
     const openRouter = model.provider === 'openrouter' || /^https:\/\/openrouter\.ai(?:\/|$)/i.test(model.apiUrl);
     if (openRouter)
@@ -288,6 +299,14 @@ function stripReasoningFields(result: Record<string, unknown>, format: ApiFormat
     return;
   }
 
+  if (format === 'responses') {
+    delete result.reasoning_effort;
+    delete result.reasoning_split;
+    delete result.thinking;
+    delete result.reasoning;
+    return;
+  }
+
   delete result.reasoning_effort;
   delete result.reasoning_split;
   delete result.thinking;
@@ -413,7 +432,8 @@ export function applyRequestOptionsWithRouting(
   } else {
     result.stream = stream;
     if (model.maxOutputTokens !== undefined) {
-      if (format === 'openai' && result.max_completion_tokens !== undefined)
+      if (format === 'responses') result.max_output_tokens = model.maxOutputTokens;
+      else if (format === 'openai' && result.max_completion_tokens !== undefined)
         result.max_completion_tokens = model.maxOutputTokens;
       else result.max_tokens = model.maxOutputTokens;
     }
@@ -434,7 +454,7 @@ export function applyRequestOptionsWithRouting(
       return { payload: result, ...(effortResolution ? { effortResolution } : {}) };
     }
 
-    if (effectiveCompaction === undefined && format === 'openai' && targetEffort !== undefined) {
+    if (effectiveCompaction === undefined && (format === 'openai' || format === 'responses') && targetEffort !== undefined) {
       effortResolution = resolveEffectiveEffort(
         model.provider,
         externalName,
@@ -446,7 +466,9 @@ export function applyRequestOptionsWithRouting(
       );
       const wireEff = effortResolution.effective ?? targetEffort;
       if (effortResolution.stripped) {
-        stripReasoningFields(result, 'openai');
+        stripReasoningFields(result, format);
+      } else if (format === 'responses') {
+        applyResponsesEffort(result, wireEff);
       } else if (effortResolution.wireMode === 'openrouter_reasoning') {
         const existingReasoning =
           result.reasoning && typeof result.reasoning === 'object' && !Array.isArray(result.reasoning)

@@ -43,11 +43,18 @@ exports.getProviderUrl = getProviderUrl;
 const openai = __importStar(require("./translators/openai"));
 const anthropic = __importStar(require("./translators/anthropic"));
 const google = __importStar(require("./translators/google"));
+const responses = __importStar(require("./translators/responses"));
 const providerRegistry_1 = require("../hermes/providerRegistry");
 const artifactMetadata_1 = require("./artifactMetadata");
 function getTranslator(provider, apiFormat, apiUrl = '') {
     const format = (0, providerRegistry_1.resolveApiFormat)(provider, apiFormat, apiUrl);
-    return format === 'google' ? google : format === 'anthropic' ? anthropic : openai;
+    return format === 'google'
+        ? google
+        : format === 'anthropic'
+            ? anthropic
+            : format === 'responses'
+                ? responses
+                : openai;
 }
 function translateRequest(provider, body, modelName, apiFormat, stateKey, apiUrl = '') {
     const format = (0, providerRegistry_1.resolveApiFormat)(provider, apiFormat, apiUrl);
@@ -55,6 +62,8 @@ function translateRequest(provider, body, modelName, apiFormat, stateKey, apiUrl
         return google.mapGeminiToGoogle(body, modelName);
     if (format === 'anthropic')
         return anthropic.mapGeminiToAnthropic(body, modelName, stateKey);
+    if (format === 'responses')
+        return responses.mapGeminiToResponses(body, modelName, stateKey);
     return openai.mapGeminiToOpenAI(body, modelName, stateKey);
 }
 function translateResponse(provider, response, stateKey, apiFormat, toolSchemas, artifactContext, apiUrl = '') {
@@ -63,7 +72,9 @@ function translateResponse(provider, response, stateKey, apiFormat, toolSchemas,
         ? google.mapGoogleToGemini(response, stateKey)
         : format === 'anthropic'
             ? anthropic.mapAnthropicToGemini(response, stateKey, toolSchemas)
-            : openai.mapOpenAIToGemini(response, stateKey, toolSchemas);
+            : format === 'responses'
+                ? responses.mapResponsesToGemini(response, stateKey, toolSchemas)
+                : openai.mapOpenAIToGemini(response, stateKey, toolSchemas);
     return (0, artifactMetadata_1.normalizeArtifactResponse)(mapped, artifactContext);
 }
 function translateStreamChunk(provider, chunk, stateKey, apiFormat, streamKey, toolSchemas, artifactContext, apiUrl = '') {
@@ -72,7 +83,9 @@ function translateStreamChunk(provider, chunk, stateKey, apiFormat, streamKey, t
         ? google.mapGoogleChunkToGemini(chunk, stateKey)
         : format === 'anthropic'
             ? anthropic.mapAnthropicChunkToGemini(chunk, stateKey, streamKey, toolSchemas)
-            : openai.mapOpenAIChunkToGemini(chunk, stateKey, streamKey, toolSchemas);
+            : format === 'responses'
+                ? responses.mapResponsesChunkToGemini(chunk, stateKey, streamKey, toolSchemas)
+                : openai.mapOpenAIChunkToGemini(chunk, stateKey, streamKey, toolSchemas);
     // Normalize before customRequest records reasoning against the emitted arguments.
     return (0, artifactMetadata_1.normalizeArtifactCandidate)(mapped, artifactContext);
 }
@@ -81,6 +94,13 @@ function getProviderHeaders(provider, apiKey = '', apiFormat, apiUrl = '') {
     const format = (0, providerRegistry_1.resolveApiFormat)(provider, apiFormat, apiUrl);
     if (format === 'anthropic')
         headers['anthropic-version'] = '2023-06-01';
+    // Some Responses gateways only enable the Codex wire API for Codex clients.
+    // The originator and Codex user agent are what the Codex CLI sends; both are
+    // harmless elsewhere and some gateways require the UA for tool calls.
+    if (format === 'responses') {
+        headers.originator = 'codex_cli_rs';
+        headers['User-Agent'] = 'codex_cli_rs/0.50.0';
+    }
     if (apiKey && apiKey !== 'none') {
         if (format === 'google')
             headers['x-goog-api-key'] = apiKey;
@@ -101,12 +121,15 @@ function getProviderUrl(baseUrl, modelName, isStream, translator) {
     const url = new URL(baseUrl);
     let pathname = url.pathname.replace(/\/+$/, '');
     const anthropicFormat = translator === anthropic;
-    pathname = pathname.replace(/\/(?:chat\/completions|completions|messages)$/, '');
+    const responsesFormat = translator === responses;
+    pathname = pathname.replace(/\/(?:chat\/completions|completions|messages|responses)$/, '');
     if (!pathname)
         pathname = '/v1';
     else if (anthropicFormat && !/\/v\d+(?:alpha|beta)?\d*$/i.test(pathname))
         pathname += '/v1';
-    pathname += anthropicFormat ? '/messages' : '/chat/completions';
+    else if (responsesFormat && !/(?:\/v\d+(?:alpha|beta)?\d*|\/codex)$/i.test(pathname))
+        pathname += '/v1';
+    pathname += anthropicFormat ? '/messages' : responsesFormat ? '/responses' : '/chat/completions';
     url.pathname = pathname;
     return url.toString();
 }
