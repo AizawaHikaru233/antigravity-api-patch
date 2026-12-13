@@ -28,6 +28,7 @@ const LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS = [
 const NO_XHIGH_CLAUDE_SUBSTRINGS = ['claude-opus-4-6', 'claude-opus-4.6', 'claude-sonnet-4-6', 'claude-sonnet-4.6'];
 const ANTHROPIC_OUTPUT_LIMITS = [
     ['claude-fable', 128000],
+    ['claude-opus-5', 128000],
     ['claude-sonnet-5', 128000],
     ['claude-opus-4-8', 128000],
     ['claude-opus-4-7', 128000],

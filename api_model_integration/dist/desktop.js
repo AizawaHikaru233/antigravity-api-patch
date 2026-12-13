@@ -37,6 +37,45 @@ function resolveVendorLsBaseUrl() {
     }
     return undefined;
 }
+function isVendorAuxWindow(win) {
+    for (const modPath of ['../hubWindows']) {
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+            const mod = require(modPath);
+            return Boolean(mod?.isAuxWindow?.(win));
+        }
+        catch {
+            /* ignore when vendor runtime module is not present */
+        }
+    }
+    return false;
+}
+function isNonHubFailureTarget(win, validatedUrl) {
+    if (win?.__isWebviewPopupWindow) {
+        return true;
+    }
+    if (isVendorAuxWindow(win)) {
+        return true;
+    }
+    if (typeof validatedUrl === 'string' && validatedUrl.trim()) {
+        try {
+            const parsed = new URL(validatedUrl);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                const host = parsed.hostname.toLowerCase();
+                if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '[::1]') {
+                    return true;
+                }
+            }
+            else if (parsed.protocol !== 'file:') {
+                return true;
+            }
+        }
+        catch {
+            /* unparseable URL: fall through to default error reporting */
+        }
+    }
+    return false;
+}
 function install(getLanguageServerPort) {
     if (installed)
         return;
@@ -91,10 +130,12 @@ function install(getLanguageServerPort) {
         });
     });
     electron_1.app.on('browser-window-created', (_event, win) => {
-        win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+        win.webContents.on('did-fail-load', (_event, code, description, validatedUrl, isMainFrame) => {
             if (!isMainFrame || code === -3 || win.isDestroyed())
                 return;
-            console.error('[Model Patch] Desktop page failed to load:', code, description);
+            if (isNonHubFailureTarget(win, validatedUrl))
+                return;
+            console.error('[Model Patch] Desktop page failed to load:', code, description, validatedUrl || '');
             electron_1.dialog.showErrorBox('Antigravity could not load', `${description} (${code})\n\nCheck the Electron and language-server logs. ` +
                 'If this began after an update, reinstall a clean vendor build and run the patch preflight again.');
         });
