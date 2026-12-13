@@ -103,4 +103,18 @@ describe('bounded proxy diagnostics', () => {
     request.finish({ outcome: 'cancelled' });
     expect(getDiagnostics()).toMatchObject({ active: 0, requests: [] });
   });
+
+  it('tracks DeepSeek prompt_cache_hit_tokens for OpenAI-compatible usage payloads', () => {
+    const request = beginDiagnosticRequest({ model: 'models/deepseek', provider: 'deepseek', stream: true });
+    request.observe(
+      { usage: { prompt_tokens: 200, completion_tokens: 20, prompt_cache_hit_tokens: 150 } },
+      'openai',
+    );
+    request.finish({ outcome: 'succeeded', status: 200 });
+    expect(getDiagnostics().requests[0]).toMatchObject({
+      inputTokens: 200,
+      outputTokens: 20,
+      cachedTokens: 150,
+    });
+  });
 });

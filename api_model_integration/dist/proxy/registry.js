@@ -127,7 +127,7 @@ function getProviderUrl(baseUrl, modelName, isStream, translator) {
         pathname = '/v1';
     else if (anthropicFormat && !/\/v\d+(?:alpha|beta)?\d*$/i.test(pathname))
         pathname += '/v1';
-    else if (responsesFormat && !/\/v\d+(?:alpha|beta)?\d*$/i.test(pathname))
+    else if (responsesFormat && !/(?:\/v\d+(?:alpha|beta)?\d*|\/codex)$/i.test(pathname))
         pathname += '/v1';
     pathname += anthropicFormat ? '/messages' : responsesFormat ? '/responses' : '/chat/completions';
     url.pathname = pathname;
