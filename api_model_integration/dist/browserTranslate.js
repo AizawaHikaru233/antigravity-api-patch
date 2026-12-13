@@ -233,6 +233,8 @@ function loadOptionalVendorModule(moduleBasename) {
 let vendorAgentModule;
 let vendorWcvModule;
 let vendorMcpAppViewsModule;
+let vendorScriptJailModule;
+let vendorUtilsModule;
 function getVendorAgentModule() {
     if (vendorAgentModule === undefined) {
         vendorAgentModule = loadOptionalVendorModule('guestAgentControl');
@@ -250,6 +252,18 @@ function getVendorMcpAppViewsModule() {
         vendorMcpAppViewsModule = loadOptionalVendorModule('mcpAppViews');
     }
     return vendorMcpAppViewsModule;
+}
+function getVendorScriptJailModule() {
+    if (vendorScriptJailModule === undefined) {
+        vendorScriptJailModule = loadOptionalVendorModule('scriptJail');
+    }
+    return vendorScriptJailModule;
+}
+function getVendorUtilsModule() {
+    if (vendorUtilsModule === undefined) {
+        vendorUtilsModule = loadOptionalVendorModule('utils');
+    }
+    return vendorUtilsModule;
 }
 function isAgentControllingGuest(wcId) {
     try {
@@ -284,9 +298,18 @@ function isBrowserGuestWebContents(wc) {
                     return false;
                 }
             }
+            const scriptJailMod = getVendorScriptJailModule();
+            if (scriptJailMod && typeof scriptJailMod.isScriptJailSession === 'function') {
+                if (scriptJailMod.isScriptJailSession(wc.session)) {
+                    return false;
+                }
+            }
         }
         const rawStoragePath = (typeof wc.session?.getStoragePath === 'function' ? wc.session.getStoragePath() : wc.session?.storagePath) || '';
         if (typeof rawStoragePath === 'string' && /(?:^|[\\/])agy-mcp-app-[a-zA-Z0-9_-]+/i.test(rawStoragePath)) {
+            return false;
+        }
+        if (typeof rawStoragePath === 'string' && /(?:^|[\\/])agy-script-jail-[a-zA-Z0-9_-]+/i.test(rawStoragePath)) {
             return false;
         }
         const curUrl = typeof wc.getURL === 'function' ? wc.getURL() : '';
@@ -1823,6 +1846,99 @@ function installBrowserTranslate(options) {
             bubbleOpen: supported && st.bubbleOpen,
         };
     }
+    function resolveHubWindowForSender(sender) {
+        try {
+            const utilsMod = getVendorUtilsModule();
+            if (utilsMod && typeof utilsMod.resolveHubWindowFromWebContents === 'function') {
+                const resolved = utilsMod.resolveHubWindowFromWebContents(sender);
+                if (resolved && !resolved.isDestroyed?.())
+                    return resolved;
+            }
+        }
+        catch {
+            // Fall back to BrowserWindow lookup below.
+        }
+        try {
+            return electron_1.BrowserWindow?.fromWebContents?.(sender) || null;
+        }
+        catch {
+            return null;
+        }
+    }
+    function resolveHubWebContentsForWindow(win) {
+        try {
+            const utilsMod = getVendorUtilsModule();
+            if (utilsMod && typeof utilsMod.getHubWebContents === 'function') {
+                const wc = utilsMod.getHubWebContents(win);
+                if (wc && !wc.isDestroyed?.())
+                    return wc;
+            }
+        }
+        catch {
+            // Fall back to direct window webContents / first non-guest child view.
+        }
+        const directWc = win.webContents;
+        if (directWc && !directWc.isDestroyed?.())
+            return directWc;
+        const children = win.contentView?.children;
+        if (Array.isArray(children)) {
+            for (const child of children) {
+                const childWc = child?.webContents;
+                if (!childWc || childWc.isDestroyed?.() || isBrowserGuestWebContents(childWc))
+                    continue;
+                const childUrl = typeof childWc.getURL === 'function' ? childWc.getURL() : '';
+                if (childUrl && /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\b/i.test(childUrl)) {
+                    return childWc;
+                }
+            }
+        }
+        return null;
+    }
+    function collectHubWindowTargets() {
+        const targets = [];
+        const seenWc = new Set();
+        const addWindow = (win) => {
+            if (!win || win.isDestroyed?.())
+                return;
+            const wc = resolveHubWebContentsForWindow(win);
+            if (!wc || wc.isDestroyed?.() || typeof wc.send !== 'function' || seenWc.has(wc))
+                return;
+            seenWc.add(wc);
+            targets.push({ win, wc });
+        };
+        try {
+            const utilsMod = getVendorUtilsModule();
+            if (utilsMod && typeof utilsMod.getHubWindows === 'function') {
+                const hubWins = utilsMod.getHubWindows();
+                if (Array.isArray(hubWins)) {
+                    for (const win of hubWins)
+                        addWindow(win);
+                }
+            }
+        }
+        catch {
+            // Continue with Electron fallbacks.
+        }
+        try {
+            if (electron_1.BaseWindow && typeof electron_1.BaseWindow.getAllWindows === 'function') {
+                for (const win of electron_1.BaseWindow.getAllWindows())
+                    addWindow(win);
+            }
+        }
+        catch {
+            // Ignore optional BaseWindow enumeration errors.
+        }
+        try {
+            if (electron_1.BrowserWindow && typeof electron_1.BrowserWindow.getAllWindows === 'function') {
+                for (const win of electron_1.BrowserWindow.getAllWindows())
+                    addWindow(win);
+            }
+        }
+        catch {
+            // Ignore BrowserWindow enumeration errors.
+        }
+        return targets;
+    }
     function resolveActiveGuest(win, hintUrl) {
         const liveGuests = Array.from(guestStates.values()).filter((st) => !st.wc.isDestroyed?.());
         if (liveGuests.length === 0)
@@ -1860,14 +1976,10 @@ function installBrowserTranslate(options) {
     }
     function broadcastToolbarState() {
         try {
-            if (!electron_1.BrowserWindow || typeof electron_1.BrowserWindow.getAllWindows !== 'function')
-                return;
-            const wins = electron_1.BrowserWindow.getAllWindows();
-            for (const win of wins) {
-                if (!win || win.isDestroyed?.() || !win.webContents)
-                    continue;
+            const targets = collectHubWindowTargets();
+            for (const { win, wc } of targets) {
                 const activeGuest = resolveActiveGuest(win);
-                win.webContents.send(exports.BROWSER_TRANSLATE_STATE_CHANGED_CHANNEL, toToolbarState(activeGuest));
+                wc.send(exports.BROWSER_TRANSLATE_STATE_CHANGED_CHANNEL, toToolbarState(activeGuest));
             }
         }
         catch {
@@ -2584,12 +2696,12 @@ function installBrowserTranslate(options) {
             // Ignore if handlers were not previously registered.
         }
         electron_1.ipcMain.handle(exports.BROWSER_TRANSLATE_GET_STATE_CHANNEL, (event, hintUrl) => {
-            const win = electron_1.BrowserWindow?.fromWebContents?.(event?.sender) || null;
+            const win = resolveHubWindowForSender(event?.sender);
             const st = resolveActiveGuest(win, typeof hintUrl === 'string' ? hintUrl : undefined);
             return toToolbarState(st);
         });
         electron_1.ipcMain.handle(exports.BROWSER_TRANSLATE_TOOLBAR_ACTION_CHANNEL, async (event, payload) => {
-            const win = electron_1.BrowserWindow?.fromWebContents?.(event?.sender) || null;
+            const win = resolveHubWindowForSender(event?.sender);
             const st = resolveActiveGuest(win, typeof payload?.hintUrl === 'string' ? payload.hintUrl : undefined);
             if (!st || !isTranslatableUrl(st.wc.getURL?.() || st.url)) {
                 return { ok: false, state: toToolbarState(null) };

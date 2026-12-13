@@ -390,11 +390,11 @@ function matchStaticPolicy(provider, modelName, apiUrl, apiFormat) {
                 reason: 'Gemini 3 Pro 仅支持 low/high',
             };
         }
-        if (/(?:^|\/)gemini-(?:3-flash|3\.1-flash-lite|3\.5-flash-lite|3\.6-flash)(?:-|$)/.test(shortModel)) {
+        if (/(?:^|\/)gemini-(?:3-flash|3\.1-flash-lite|3\.5-flash-lite|3\.6-flash|3\.7-flash|3\.8-flash)(?:-|$)/.test(shortModel)) {
             return {
                 wireMode: 'reasoning_effort',
                 supported: ['minimal', 'low', 'medium', 'high'],
-                reason: 'Gemini 3/3.6 Flash 最高支持 high（含 minimal）',
+                reason: 'Gemini 3/3.6/3.8 Flash 最高支持 high（含 minimal）',
             };
         }
         return {

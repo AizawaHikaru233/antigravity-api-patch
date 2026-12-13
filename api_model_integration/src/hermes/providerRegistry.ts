@@ -166,7 +166,7 @@ export const HERMES_PROVIDERS: readonly HermesProviderDef[] = [
     true,
     undefined,
     'Anthropic Claude 官方与 Messages 协议兼容端点',
-    ['claude-opus-4-7', 'claude-sonnet-4-6', 'claude-haiku-4-5'],
+    ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-4-7', 'claude-sonnet-4-6', 'claude-haiku-4-5'],
   ),
   providerDef(
     'openai-api',

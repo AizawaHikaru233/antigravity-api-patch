@@ -3,8 +3,8 @@ import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { catalogModelSlug } from './proxy/modelCatalog';
 
-/** Verified against the Antigravity IDE 2.5.5 Model enum: M0..M650 = 1000..1650. */
-export const NATIVE_MODEL_CAPACITY = 651;
+/** Verified against Antigravity IDE 2.40.0 Model enum: M0..M1650 = 1000..2650. */
+export const NATIVE_MODEL_CAPACITY = 1651;
 export interface IdentityModel {
   name: string;
   displayName?: string;

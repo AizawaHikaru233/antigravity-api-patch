@@ -982,14 +982,20 @@
             ? '#0F172A'
             : '#1F1E1D';
         }
-        const titleBarBg = '#00000000';
-        const sig = titleBarBg + '|' + fgColor;
-        if (forceTitleBar || window.__ag_last_titlebar_sig !== sig) {
-          window.__ag_last_titlebar_sig = sig;
-          window.electronNative?.setTitleBarOverlay?.({
-            color: titleBarBg,
-            symbolColor: fgColor
-          });
+        // Antigravity 2.40.0+ renders React [data-testid="custom-window-controls"] with native titleBarOverlay disabled.
+        const hasCustomWindowControls = Boolean(
+          document.querySelector && document.querySelector('[data-testid="custom-window-controls"]')
+        );
+        if (!hasCustomWindowControls) {
+          const titleBarBg = '#00000000';
+          const sig = titleBarBg + '|' + fgColor;
+          if (forceTitleBar || window.__ag_last_titlebar_sig !== sig) {
+            window.__ag_last_titlebar_sig = sig;
+            window.electronNative?.setTitleBarOverlay?.({
+              color: titleBarBg,
+              symbolColor: fgColor
+            });
+          }
         }
       } catch (e) {}
     } catch (e) {}

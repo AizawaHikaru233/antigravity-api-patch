@@ -40,6 +40,44 @@ function resolveVendorLsBaseUrl(): string | undefined {
   return undefined;
 }
 
+function isVendorAuxWindow(win: unknown): boolean {
+  for (const modPath of ['../hubWindows']) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+      const mod = require(modPath) as { isAuxWindow?: (w: unknown) => boolean };
+      return Boolean(mod?.isAuxWindow?.(win));
+    } catch {
+      /* ignore when vendor runtime module is not present */
+    }
+  }
+  return false;
+}
+
+function isNonHubFailureTarget(win: unknown, validatedUrl: unknown): boolean {
+  if ((win as { __isWebviewPopupWindow?: boolean } | null | undefined)?.__isWebviewPopupWindow) {
+    return true;
+  }
+  if (isVendorAuxWindow(win)) {
+    return true;
+  }
+  if (typeof validatedUrl === 'string' && validatedUrl.trim()) {
+    try {
+      const parsed = new URL(validatedUrl);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        const host = parsed.hostname.toLowerCase();
+        if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '[::1]') {
+          return true;
+        }
+      } else if (parsed.protocol !== 'file:') {
+        return true;
+      }
+    } catch {
+      /* unparseable URL: fall through to default error reporting */
+    }
+  }
+  return false;
+}
+
 export function install(getLanguageServerPort: () => number): void {
   if (installed) return;
   installed = true;
@@ -93,9 +131,10 @@ export function install(getLanguageServerPort: () => number): void {
   });
 
   app.on('browser-window-created', (_event, win) => {
-    win.webContents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+    win.webContents.on('did-fail-load', (_event, code, description, validatedUrl, isMainFrame) => {
       if (!isMainFrame || code === -3 || win.isDestroyed()) return;
-      console.error('[Model Patch] Desktop page failed to load:', code, description);
+      if (isNonHubFailureTarget(win, validatedUrl)) return;
+      console.error('[Model Patch] Desktop page failed to load:', code, description, validatedUrl || '');
       dialog.showErrorBox(
         'Antigravity could not load',
         `${description} (${code})\n\nCheck the Electron and language-server logs. ` +

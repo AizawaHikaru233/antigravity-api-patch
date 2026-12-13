@@ -22,7 +22,7 @@ import {
 import { discoverProviderModels } from './hermes/modelDiscovery';
 import { canonicalApiMode, type HermesApiMode } from './hermes/providerRegistry';
 import { nativeCatalogCapabilities, nativeModelExperiments } from './proxy/modelUtils';
-import { parseThinkingVariantName } from './proxy/modelCatalog';
+import { nativeRoleId } from './proxy/modelCatalog';
 
 export interface LiveRefreshResult {
   attempted: boolean;
@@ -549,24 +549,15 @@ function buildStatusResponse(dataDirectory: string) {
  * models that have a native catalog placeholder can be selected there.
  */
 export function collectRoleModelIds(models: ReadonlyArray<Record<string, unknown>>): string[] {
-  const ids = models
-    .filter(
-      (model) =>
-        model.nativePickerAvailable === true &&
-        Array.isArray(model.nativeRoles) &&
-        model.nativeRoles.length > 0 &&
-        typeof model.nativeCatalogId === 'string' &&
-        model.nativeCatalogId.startsWith('custom-'),
-    )
-    .map((model) => {
-      const catalogId = model.nativeCatalogId as string;
-      // The Hub strips the effort suffix from picker options before matching
-      // them against this flag, so thinking variants must share one base ID.
-      return typeof model.name === 'string' && parseThinkingVariantName(model.name)
-        ? catalogId.replace(/-(?:low|medium|high|xhigh|max)$/, '')
-        : catalogId;
-    });
-  return [...new Set(ids)];
+  const ids = new Set<string>();
+  for (const model of models) {
+    const id = model.nativeCatalogId;
+    if (model.enabled === false || model.nativePickerAvailable !== true) continue;
+    if (!Array.isArray(model.nativeRoles) || !model.nativeRoles.length) continue;
+    if (typeof id !== 'string' || !id.startsWith('custom-')) continue;
+    ids.add(nativeRoleId(typeof model.name === 'string' ? model.name : '', id));
+  }
+  return [...ids];
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

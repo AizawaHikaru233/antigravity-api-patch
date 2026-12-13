@@ -516,39 +516,25 @@ function forwardCloudCodeCatalog(req, res, body, targetUrl, retriedTransport = f
  */
 function optedInOrchestratorRoleIds() {
     const models = loadCustomModels();
-    if (!models.some((model) => Array.isArray(model.nativeRoles) && model.nativeRoles.length > 0)) {
+    if (!models.some((model) => model.enabled !== false && model.nativeRoles?.length)) {
         return { orchestrators: [], executors: [] };
     }
     const identities = modelIdentities(models);
-    const orchestrators = [];
-    const executors = [];
-    const seenOrchestrators = new Set();
-    const seenExecutors = new Set();
+    const orchestrators = new Set();
+    const executors = new Set();
     for (const model of models) {
-        if (model.enabled === false)
-            continue;
-        const roles = model.nativeRoles;
-        if (!Array.isArray(roles) || roles.length === 0)
+        if (model.enabled === false || !model.nativeRoles?.length)
             continue;
         const identity = identities.get(model.name);
         if (!identity?.placeholderId || !identity.catalogId)
             continue;
-        // The Hub strips the effort suffix from a picker option's modelId before
-        // matching it against this flag, so thinking variants must contribute their
-        // shared base ID rather than one suffixed ID per level.
-        const roleId = (0, modelCatalog_1.parseThinkingVariantName)(model.name)
-            ? identity.catalogId.replace(/-(?:low|medium|high|xhigh|max)$/, '')
-            : identity.catalogId;
-        if (roles.includes('orchestrator') && !seenOrchestrators.has(roleId)) {
-            seenOrchestrators.add(roleId);
-            orchestrators.push(roleId);
-        }
-        if (roles.includes('executor') && !seenExecutors.has(roleId)) {
-            seenExecutors.add(roleId);
-            executors.push(roleId);
-        }
+        const id = (0, modelCatalog_1.nativeRoleId)(model.name, identity.catalogId);
+        if (model.nativeRoles.includes('orchestrator'))
+            orchestrators.add(id);
+        if (model.nativeRoles.includes('executor'))
+            executors.add(id);
     }
-    return { orchestrators, executors };
+    return { orchestrators: [...orchestrators], executors: [...executors] };
 }
 /** Forward `/v1internal:listExperiments` and append opted-in catalog IDs to `orchestrator-model-roles` only. */
 function forwardCloudCodeExperiments(req, res, body, targetUrl, roleIds) {

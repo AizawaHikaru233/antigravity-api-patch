@@ -2115,6 +2115,8 @@ html[data-ag-active-ios] .agy-shell > .shrink-0 .bg-sidebar:not([data-testid="si
 html[data-ag-active-ios] .agy-shell > .shrink-0 > .bg-\[var\(--shell-canvas\)\],
 html[data-ag-active-ios] .agy-shell > .shrink-0 > div:not([role="menu"]):not(.agy-overlay),
 html[data-ag-active-ios] [data-testid="legacy-window-controls-reserve"],
+html[data-ag-active-ios] [data-testid="window-controls-reserve"],
+html[data-ag-active-ios] [data-testid="custom-window-controls"],
 html[data-ag-active-ios] [data-testid="title-menu-bar"],
 html[data-ag-active-ios] .shrink-0 > .bg-sidebar:not([data-testid="sidebar-split"] *):not([data-peek-surface] *),
 html[data-ag-active-ios] #root > div > .shrink-0 .bg-sidebar:not([data-testid="sidebar-split"] *):not([data-peek-surface] *),

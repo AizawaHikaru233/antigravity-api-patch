@@ -36,7 +36,9 @@ describe('persistent native model identities', () => {
     const identities = allocateModelIdentities(directory(), models);
     expect(new Set(identities.map((item) => item.placeholderId)).size).toBe(300);
     expect(new Set(identities.map((item) => item.catalogId)).size).toBe(300);
-    expect(identities.every((item) => item.placeholderValue! >= 1000 && item.placeholderValue! <= 1650)).toBe(true);
+    expect(
+      identities.every((item) => item.placeholderValue! >= 1000 && item.placeholderValue! < 1000 + NATIVE_MODEL_CAPACITY),
+    ).toBe(true);
   });
 
   it('preserves assignments after reload, reordering, label edits and another model with the same legacy hash', () => {
@@ -142,8 +144,24 @@ describe('persistent native model identities', () => {
 
   it('accepts only verified enum values', () => {
     expect(placeholderIndex('MODEL_PLACEHOLDER_M650')).toBe(650);
+    expect(placeholderIndex('MODEL_PLACEHOLDER_M681')).toBe(681);
+    expect(placeholderIndex('MODEL_PLACEHOLDER_M1650')).toBe(1650);
     expect(placeholderIndex(1650)).toBe(650);
-    for (const input of [999, 1651, 1000.5, 'MODEL_PLACEHOLDER_M651', '1000', null])
+    expect(placeholderIndex(2650)).toBe(1650);
+    for (const input of [999, 2651, 1000.5, 'MODEL_PLACEHOLDER_M1651', '1000', null])
       expect(placeholderIndex(input)).toBeUndefined();
+  });
+
+  it('reserves Antigravity 2.40.0+ upstream placeholders above M650', () => {
+    const dir = directory();
+    const native = {
+      models: {
+        orchestratorCarbon: { model: 'MODEL_PLACEHOLDER_M667' },
+        orchestratorArgon: { model: 'MODEL_PLACEHOLDER_M681' },
+      },
+    };
+    allocateModelIdentities(dir, [model('first')], native);
+    const metadata = JSON.parse(fs.readFileSync(path.join(dir, 'custom_model_identities.json'), 'utf8'));
+    expect(metadata.reserved).toEqual(expect.arrayContaining([667, 681]));
   });
 });

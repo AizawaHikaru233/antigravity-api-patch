@@ -14,10 +14,12 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   app,
+  BaseWindow,
   BrowserWindow,
   ipcMain,
   Menu,
   net,
+  type BaseWindowInstance,
   type BrowserWindowInstance,
   type MenuItemConstructorOptions,
   type WebContentsType,
@@ -299,6 +301,8 @@ function loadOptionalVendorModule(moduleBasename: string): Record<string, unknow
 let vendorAgentModule: Record<string, unknown> | null | undefined;
 let vendorWcvModule: Record<string, unknown> | null | undefined;
 let vendorMcpAppViewsModule: Record<string, unknown> | null | undefined;
+let vendorScriptJailModule: Record<string, unknown> | null | undefined;
+let vendorUtilsModule: Record<string, unknown> | null | undefined;
 
 function getVendorAgentModule(): Record<string, unknown> | null {
   if (vendorAgentModule === undefined) {
@@ -319,6 +323,20 @@ function getVendorMcpAppViewsModule(): Record<string, unknown> | null {
     vendorMcpAppViewsModule = loadOptionalVendorModule('mcpAppViews');
   }
   return vendorMcpAppViewsModule;
+}
+
+function getVendorScriptJailModule(): Record<string, unknown> | null {
+  if (vendorScriptJailModule === undefined) {
+    vendorScriptJailModule = loadOptionalVendorModule('scriptJail');
+  }
+  return vendorScriptJailModule;
+}
+
+function getVendorUtilsModule(): Record<string, unknown> | null {
+  if (vendorUtilsModule === undefined) {
+    vendorUtilsModule = loadOptionalVendorModule('utils');
+  }
+  return vendorUtilsModule;
 }
 
 export function isAgentControllingGuest(wcId: number): boolean {
@@ -352,10 +370,19 @@ export function isBrowserGuestWebContents(wc: WebContentsType | null | undefined
           return false;
         }
       }
+      const scriptJailMod = getVendorScriptJailModule();
+      if (scriptJailMod && typeof scriptJailMod.isScriptJailSession === 'function') {
+        if ((scriptJailMod.isScriptJailSession as (ses: unknown) => boolean)(wc.session)) {
+          return false;
+        }
+      }
     }
     const rawStoragePath =
       (typeof wc.session?.getStoragePath === 'function' ? wc.session.getStoragePath() : wc.session?.storagePath) || '';
     if (typeof rawStoragePath === 'string' && /(?:^|[\\/])agy-mcp-app-[a-zA-Z0-9_-]+/i.test(rawStoragePath)) {
+      return false;
+    }
+    if (typeof rawStoragePath === 'string' && /(?:^|[\\/])agy-script-jail-[a-zA-Z0-9_-]+/i.test(rawStoragePath)) {
       return false;
     }
     const curUrl = typeof wc.getURL === 'function' ? wc.getURL() : '';
@@ -1962,7 +1989,93 @@ export function installBrowserTranslate(options?: {
     };
   }
 
-  function resolveActiveGuest(win?: BrowserWindowInstance | null, hintUrl?: string): GuestTranslateState | null {
+  type AnyHubWindow = BrowserWindowInstance | BaseWindowInstance;
+
+  function resolveHubWindowForSender(sender: unknown): AnyHubWindow | null {
+    try {
+      const utilsMod = getVendorUtilsModule();
+      if (utilsMod && typeof utilsMod.resolveHubWindowFromWebContents === 'function') {
+        const resolved = (utilsMod.resolveHubWindowFromWebContents as (wc: unknown) => AnyHubWindow | null | undefined)(
+          sender,
+        );
+        if (resolved && !resolved.isDestroyed?.()) return resolved;
+      }
+    } catch {
+      // Fall back to BrowserWindow lookup below.
+    }
+    try {
+      return BrowserWindow?.fromWebContents?.(sender) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function resolveHubWebContentsForWindow(win: AnyHubWindow): WebContentsType | null {
+    try {
+      const utilsMod = getVendorUtilsModule();
+      if (utilsMod && typeof utilsMod.getHubWebContents === 'function') {
+        const wc = (utilsMod.getHubWebContents as (w: AnyHubWindow) => WebContentsType | null | undefined)(win);
+        if (wc && !wc.isDestroyed?.()) return wc;
+      }
+    } catch {
+      // Fall back to direct window webContents / first non-guest child view.
+    }
+    const directWc = (win as { webContents?: WebContentsType }).webContents;
+    if (directWc && !directWc.isDestroyed?.()) return directWc;
+    const children = (win as BaseWindowInstance).contentView?.children;
+    if (Array.isArray(children)) {
+      for (const child of children) {
+        const childWc = child?.webContents;
+        if (!childWc || childWc.isDestroyed?.() || isBrowserGuestWebContents(childWc)) continue;
+        const childUrl = typeof childWc.getURL === 'function' ? childWc.getURL() : '';
+        if (childUrl && /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\b/i.test(childUrl)) {
+          return childWc;
+        }
+      }
+    }
+    return null;
+  }
+
+  function collectHubWindowTargets(): Array<{ win: AnyHubWindow; wc: WebContentsType }> {
+    const targets: Array<{ win: AnyHubWindow; wc: WebContentsType }> = [];
+    const seenWc = new Set<WebContentsType>();
+    const addWindow = (win: AnyHubWindow | null | undefined): void => {
+      if (!win || win.isDestroyed?.()) return;
+      const wc = resolveHubWebContentsForWindow(win);
+      if (!wc || wc.isDestroyed?.() || typeof wc.send !== 'function' || seenWc.has(wc)) return;
+      seenWc.add(wc);
+      targets.push({ win, wc });
+    };
+
+    try {
+      const utilsMod = getVendorUtilsModule();
+      if (utilsMod && typeof utilsMod.getHubWindows === 'function') {
+        const hubWins = (utilsMod.getHubWindows as () => AnyHubWindow[])();
+        if (Array.isArray(hubWins)) {
+          for (const win of hubWins) addWindow(win);
+        }
+      }
+    } catch {
+      // Continue with Electron fallbacks.
+    }
+    try {
+      if (BaseWindow && typeof BaseWindow.getAllWindows === 'function') {
+        for (const win of BaseWindow.getAllWindows()) addWindow(win);
+      }
+    } catch {
+      // Ignore optional BaseWindow enumeration errors.
+    }
+    try {
+      if (BrowserWindow && typeof BrowserWindow.getAllWindows === 'function') {
+        for (const win of BrowserWindow.getAllWindows()) addWindow(win);
+      }
+    } catch {
+      // Ignore BrowserWindow enumeration errors.
+    }
+    return targets;
+  }
+
+  function resolveActiveGuest(win?: AnyHubWindow | null, hintUrl?: string): GuestTranslateState | null {
     const liveGuests = Array.from(guestStates.values()).filter((st) => !st.wc.isDestroyed?.());
     if (liveGuests.length === 0) return null;
 
@@ -1981,7 +2094,7 @@ export function installBrowserTranslate(options?: {
       try {
         const wcvMod = getVendorWcvModule();
         const registry = wcvMod?.wcvBrowserRegistry as
-          | { getVisibleEntryForWindow?: (w: BrowserWindowInstance) => { webContentsId?: number } | undefined }
+          | { getVisibleEntryForWindow?: (w: AnyHubWindow) => { webContentsId?: number } | undefined }
           | undefined;
         const visibleEntry = registry?.getVisibleEntryForWindow?.(win);
         if (visibleEntry && typeof visibleEntry.webContentsId === 'number') {
@@ -2001,12 +2114,10 @@ export function installBrowserTranslate(options?: {
 
   function broadcastToolbarState(): void {
     try {
-      if (!BrowserWindow || typeof BrowserWindow.getAllWindows !== 'function') return;
-      const wins = BrowserWindow.getAllWindows();
-      for (const win of wins) {
-        if (!win || win.isDestroyed?.() || !win.webContents) continue;
+      const targets = collectHubWindowTargets();
+      for (const { win, wc } of targets) {
         const activeGuest = resolveActiveGuest(win);
-        win.webContents.send(BROWSER_TRANSLATE_STATE_CHANGED_CHANNEL, toToolbarState(activeGuest));
+        wc.send(BROWSER_TRANSLATE_STATE_CHANGED_CHANNEL, toToolbarState(activeGuest));
       }
     } catch {
       // Ignore broadcast errors during window teardown.
@@ -2766,7 +2877,7 @@ export function installBrowserTranslate(options?: {
     }
 
     ipcMain.handle(BROWSER_TRANSLATE_GET_STATE_CHANNEL, (event: { sender?: unknown }, hintUrl?: string) => {
-      const win = BrowserWindow?.fromWebContents?.(event?.sender) || null;
+      const win = resolveHubWindowForSender(event?.sender);
       const st = resolveActiveGuest(win, typeof hintUrl === 'string' ? hintUrl : undefined);
       return toToolbarState(st);
     });
@@ -2774,7 +2885,7 @@ export function installBrowserTranslate(options?: {
     ipcMain.handle(
       BROWSER_TRANSLATE_TOOLBAR_ACTION_CHANNEL,
       async (event: { sender?: unknown }, payload?: { action?: string; hintUrl?: string }) => {
-        const win = BrowserWindow?.fromWebContents?.(event?.sender) || null;
+        const win = resolveHubWindowForSender(event?.sender);
         const st = resolveActiveGuest(win, typeof payload?.hintUrl === 'string' ? payload.hintUrl : undefined);
         if (!st || !isTranslatableUrl(st.wc.getURL?.() || st.url)) {
           return { ok: false, state: toToolbarState(null) };

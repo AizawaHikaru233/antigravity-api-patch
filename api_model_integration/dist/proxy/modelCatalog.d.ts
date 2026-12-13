@@ -23,6 +23,7 @@ export interface CatalogEntry {
     mapEntry: Record<string, unknown>;
     listEntry: Record<string, unknown>;
 }
+export declare function nativeRoleId(name: string, catalogId: string): string;
 export type NativeModelRole = 'orchestrator' | 'executor';
 export interface OrchestratorRoleIds {
     orchestrators: string[];

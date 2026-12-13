@@ -8,6 +8,7 @@ exports.localModelSlug = localModelSlug;
 exports.catalogModelSlug = catalogModelSlug;
 exports.matchesModelSlug = matchesModelSlug;
 exports.catalogDisplayNames = catalogDisplayNames;
+exports.nativeRoleId = nativeRoleId;
 exports.mergeOrchestratorModelRoles = mergeOrchestratorModelRoles;
 exports.buildCustomGroupedModels = buildCustomGroupedModels;
 exports.mergeCloudCodeCatalog = mergeCloudCodeCatalog;
@@ -99,6 +100,10 @@ function catalogDisplayNames(models, upstream = {}) {
         labels.set(model.name, label);
     }
     return labels;
+}
+// The Hub matches role flags against base IDs, even for thinking-level variants.
+function nativeRoleId(name, catalogId) {
+    return parseThinkingVariantName(name) ? catalogId.replace(/-(?:low|medium|high|xhigh|max)$/, '') : catalogId;
 }
 /**
  * Append opted-in custom catalog IDs to the `orchestrator-model-roles` flag in a

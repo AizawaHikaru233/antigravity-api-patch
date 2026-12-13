@@ -907,16 +907,22 @@ function getUpstreamHealthStatus(lastTtft, isZh = true) {
 }
 
 const DEFAULT_MODEL_PRICING = {
+  'gemini-4-neon': { in: 2.0, cache: 0.1, out: 10.0, window: 1048576 },
+  'neon': { in: 2.0, cache: 0.1, out: 10.0, window: 1048576 },
   'gemini-4-argon': { in: 2.0, cache: 0.1, out: 10.0, window: 1048576 },
   'argon': { in: 2.0, cache: 0.1, out: 10.0, window: 1048576 },
   'gemini-4-carbon': { in: 1.25, cache: 0.1, out: 5.0, window: 1048576 },
   'carbon': { in: 1.25, cache: 0.1, out: 5.0, window: 1048576 },
   'gemini-4-hydrogen': { in: 1.25, cache: 0.1, out: 5.0, window: 1048576 },
   'hydrogen': { in: 1.25, cache: 0.1, out: 5.0, window: 1048576 },
+  'gemini-3.8-flash': { in: 0.5, cache: 0.05, out: 3.0, window: 1048576 },
   'mimo-v2.6-pro': { in: 0.5, cache: 0.05, out: 2.0, window: 1048576 },
   'mimo-v2.6-flash': { in: 0.15, cache: 0.02, out: 0.6, window: 1048576 },
   'mimo': { in: 0.5, cache: 0.05, out: 2.0, window: 1048576 },
   'deepseek': { in: 0.27, cache: 0.07, out: 1.1, window: 131072 },
+  'claude-opus-5': { in: 5.0, cache: 0.5, out: 25.0, window: 1000000 },
+  'claude-sonnet-5': { in: 3.0, cache: 0.3, out: 15.0, window: 1000000 },
+  'claude-opus': { in: 5.0, cache: 0.5, out: 25.0, window: 1000000 },
   'claude': { in: 3.0, cache: 0.3, out: 15.0, window: 200000 },
   'default': { in: 1.0, cache: 0.1, out: 5.0, window: 0 }
 };

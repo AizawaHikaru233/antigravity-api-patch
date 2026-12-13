@@ -1919,6 +1919,15 @@ describe('provider and configuration contracts', () => {
     expect(getDiagnostics().requests[0]).toMatchObject({ inputTokens: 80, outputTokens: 5, cachedTokens: 64 });
   });
 
+  it('uses Responses reasoning for summaries without introducing Gemini fields', () => {
+    const configured = model('https://example.test/v1', { apiFormat: 'responses', maxOutputTokens: 128000 });
+    const payload = applyRequestOptions({ temperature: 0.7, reasoning_effort: 'high' }, configured, 'responses', true, 'low');
+    expect(payload).toMatchObject({ reasoning: { effort: 'low' }, max_output_tokens: 128000 });
+    for (const key of ['temperature', 'reasoning_effort', 'generationConfig', 'max_tokens']) {
+      expect(payload).not.toHaveProperty(key);
+    }
+  });
+
   it('overrides default max_output_tokens with model.maxOutputTokens and strips temperature when Responses reasoning is active', () => {
     const translated = translateRequest(
       'openai',

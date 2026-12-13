@@ -177,6 +177,14 @@ describe('detectModelCapabilitiesByName', () => {
     expect(result.isThinkingModel).toBe(true);
   });
 
+  it('detects claude 5.5 models as thinking', () => {
+    for (const modelName of ['claude-opus-5-5-high', 'claude-sonnet-5-5-medium', 'claude-fable']) {
+      const result = detectModelCapabilitiesByName(modelName);
+      expect(result.isClaudeThinkingModel).toBe(true);
+      expect(result.isThinkingModel).toBe(true);
+    }
+  });
+
   it('returns false for non-claude models', () => {
     const result = detectModelCapabilitiesByName('gpt-4o');
     expect(result.isClaudeThinkingModel).toBe(false);

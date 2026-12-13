@@ -113,6 +113,11 @@ export interface CatalogEntry {
   listEntry: Record<string, unknown>;
 }
 
+// The Hub matches role flags against base IDs, even for thinking-level variants.
+export function nativeRoleId(name: string, catalogId: string): string {
+  return parseThinkingVariantName(name) ? catalogId.replace(/-(?:low|medium|high|xhigh|max)$/, '') : catalogId;
+}
+
 export type NativeModelRole = 'orchestrator' | 'executor';
 
 export interface OrchestratorRoleIds {
