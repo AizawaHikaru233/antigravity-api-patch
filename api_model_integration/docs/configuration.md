@@ -57,11 +57,22 @@ custom_providers:
 
 ## Orchestrator / Executor Custom Models
 
-Enabled custom models that have a native catalog placeholder are also advertised to Antigravity's native **Settings → Models → Orchestrator / Executor** pickers.
+Add `native_roles` to a model entry to advertise it to Antigravity's native **Settings → Models → Orchestrator / Executor** pickers:
 
-- The app preload resolves custom role IDs synchronously through `hermes:get-role-model-ids-sync`.
-- The main process returns the same `custom-*` native catalog IDs that are injected into `fetchAvailableModels`.
-- The preload adds those IDs to the native `orchestrator-model-roles` Mendel experiment before the picker consumes it.
+```yaml
+providers:
+  deepseek:
+    models:
+      deepseek-v4-pro:
+        native_roles: [orchestrator, executor]
+```
+
+- `orchestrator` and `executor` are the only accepted values; duplicates and unknown values are ignored.
+- The proxy intercepts `/v1internal:listExperiments` and appends each opted-in model's base `custom-*` catalog ID to the `orchestrator-model-roles` flag.
+- Thinking-level variants share one base ID because the Hub strips the `-low` / `-medium` / `-high` / `-xhigh` / `-max` suffix before matching picker options against the flag.
+- The same catalog IDs are already injected into `fetchAvailableModels` and `agentModelSorts`.
+- Models without a native catalog placeholder are skipped, and allocation is skipped entirely while no model opts in.
+- `hermes:get-role-model-ids-sync` remains as a preload fallback for clients that resolve role IDs before the experiment response arrives.
 
 The selected model still routes through the regular custom proxy, so the configured `api_mode`, thinking levels, tools and prompt caching apply to orchestrator calls as well. A model without a native picker slot (`nativePickerAvailable: false`) is intentionally omitted.
 

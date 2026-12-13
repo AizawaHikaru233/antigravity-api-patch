@@ -17,6 +17,8 @@ export interface CustomModel {
     timeout?: number;
     maxRetries?: number;
     enabled?: boolean;
+    /** Opt this model into the native Orchestrator/Executor role pickers. */
+    nativeRoles?: import('./proxy/modelCatalog').NativeModelRole[];
     apiFormat?: import('./hermes/providerRegistry').ApiFormat;
     fallbackModels?: string[];
     reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
