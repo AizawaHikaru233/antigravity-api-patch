@@ -22,6 +22,7 @@ import {
 import { discoverProviderModels } from './hermes/modelDiscovery';
 import { canonicalApiMode, type HermesApiMode } from './hermes/providerRegistry';
 import { nativeCatalogCapabilities, nativeModelExperiments } from './proxy/modelUtils';
+import { parseThinkingVariantName } from './proxy/modelCatalog';
 
 export interface LiveRefreshResult {
   attempted: boolean;
@@ -552,10 +553,19 @@ export function collectRoleModelIds(models: ReadonlyArray<Record<string, unknown
     .filter(
       (model) =>
         model.nativePickerAvailable === true &&
+        Array.isArray(model.nativeRoles) &&
+        model.nativeRoles.length > 0 &&
         typeof model.nativeCatalogId === 'string' &&
         model.nativeCatalogId.startsWith('custom-'),
     )
-    .map((model) => model.nativeCatalogId as string);
+    .map((model) => {
+      const catalogId = model.nativeCatalogId as string;
+      // The Hub strips the effort suffix from picker options before matching
+      // them against this flag, so thinking variants must share one base ID.
+      return typeof model.name === 'string' && parseThinkingVariantName(model.name)
+        ? catalogId.replace(/-(?:low|medium|high|xhigh|max)$/, '')
+        : catalogId;
+    });
   return [...new Set(ids)];
 }
 
