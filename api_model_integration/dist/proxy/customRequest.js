@@ -618,40 +618,20 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         const applied = (0, requestOptions_1.applyRequestOptionsWithRouting)(registry.translateRequest(model.provider, body, externalName, format, stateKey, model.apiUrl), model, format, isStream, compactionEffort, reasoningOverride);
                         payload = applied.payload;
                         const bodyRecord = originalBody;
-                        const labelsRecord = asRecord(bodyRecord.labels);
-                        const conversationIdentity = labelsRecord?.cascade_id ?? bodyRecord.conversationId ?? bodyRecord.sessionId;
-                        const derivePromptCacheKey = (namespace, fallbackInput) => {
-                            const cacheSeed = conversationIdentity
-                                ? String(conversationIdentity)
-                                : (0, crypto_1.createHash)('sha256').update(JSON.stringify(fallbackInput)).digest('hex');
-                            return (0, crypto_1.createHash)('sha256')
-                                .update(`${namespace}:${model.name}:${cacheSeed}`)
-                                .digest('hex')
-                                .slice(0, 64);
-                        };
-                        if (format === 'responses') {
-                            if (payload.prompt_cache_key === undefined) {
-                                payload.prompt_cache_key = derivePromptCacheKey('antigravity-responses', {
-                                    instructions: payload.instructions,
-                                    tools: payload.tools,
-                                });
-                            }
-                            if (payload.prompt_cache_retention === undefined) {
-                                payload.prompt_cache_retention = '24h';
-                            }
-                        }
-                        else if (format === 'openai') {
+                        const conversationIdentity = asRecord(bodyRecord.labels)?.cascade_id ?? bodyRecord.conversationId ?? bodyRecord.sessionId;
+                        if ((format === 'responses' || (format === 'openai' && model.provider !== 'ollama')) &&
+                            payload.prompt_cache_key === undefined && !disableOpenAIPromptCacheKey) {
                             const messages = Array.isArray(payload.messages) ? payload.messages : [];
-                            const systemContent = messages.find((m) => m?.role === 'system')?.content;
-                            if (!disableOpenAIPromptCacheKey && model.provider !== 'ollama' && payload.prompt_cache_key === undefined) {
-                                payload.prompt_cache_key = derivePromptCacheKey('antigravity-openai', {
-                                    system: systemContent,
-                                    tools: payload.tools,
-                                });
-                            }
-                            if (isStream && !disableOpenAIStreamOptions && payload.stream_options === undefined) {
-                                payload.stream_options = { include_usage: true };
-                            }
+                            const prefix = format === 'responses'
+                                ? { instructions: payload.instructions, tools: payload.tools }
+                                : { system: messages.find((m) => m?.role === 'system')?.content, tools: payload.tools };
+                            const seed = conversationIdentity || (0, crypto_1.createHash)('sha256').update(JSON.stringify(prefix)).digest('hex');
+                            payload.prompt_cache_key = (0, crypto_1.createHash)('sha256').update(`antigravity-${format}:${model.name}:${seed}`).digest('hex');
+                        }
+                        if (format === 'responses')
+                            payload.prompt_cache_retention ?? (payload.prompt_cache_retention = '24h');
+                        if (format === 'openai' && isStream && !disableOpenAIStreamOptions) {
+                            payload.stream_options ?? (payload.stream_options = { include_usage: true });
                         }
                         lastEffortResolution = applied.effortResolution;
                         const target = model.rawUrl

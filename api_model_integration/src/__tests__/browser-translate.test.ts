@@ -4,20 +4,43 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { JSDOM } from 'jsdom';
 
+const electronMocks = vi.hoisted(() => ({
+  appHandlers: new Map<string, (...args: unknown[]) => void>(),
+  ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
+  baseWindows: [] as Array<{
+    isDestroyed: () => boolean;
+    contentView?: { children?: Array<{ webContents?: Record<string, unknown> }> };
+  }>,
+}));
+
 vi.mock('electron', () => ({
-  app: { on: vi.fn() },
+  app: {
+    on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+      electronMocks.appHandlers.set(event, fn);
+    }),
+  },
+  BaseWindow: { getAllWindows: vi.fn(() => electronMocks.baseWindows) },
   BrowserWindow: { getAllWindows: vi.fn(() => []), fromWebContents: vi.fn(() => null) },
-  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
+  ipcMain: {
+    handle: vi.fn((channel: string, fn: (...args: unknown[]) => unknown) => {
+      electronMocks.ipcHandlers.set(channel, fn);
+    }),
+    removeHandler: vi.fn((channel: string) => {
+      electronMocks.ipcHandlers.delete(channel);
+    }),
+  },
   Menu: { buildFromTemplate: vi.fn((tpl) => tpl) },
   net: { fetch: vi.fn() },
 }));
 
 import {
+  BROWSER_TRANSLATE_STATE_CHANGED_CHANNEL,
   BrowserTranslationClient,
   buildGuestTranslatorScript,
   decideAutoTranslateAction,
   DEFAULT_BROWSER_TRANSLATE_SETTINGS,
   detectPageLanguage,
+  installBrowserTranslate,
   isBrowserGuestWebContents,
   isTranslatableUrl,
   loadBrowserTranslateSettings,
@@ -130,6 +153,69 @@ describe('browserTranslate language detection & URL gating', () => {
         },
       } as never),
     ).toBe(true);
+    // Antigravity 2.40.0+ script-jail hidden WebContents must never be treated as browser tabs.
+    expect(
+      isBrowserGuestWebContents({
+        id: 15,
+        isDestroyed: () => false,
+        getType: () => 'webview',
+        getURL: () => 'data:text/html,script-jail',
+        session: {
+          getStoragePath: () =>
+            'C:\\Users\\demo\\AppData\\Roaming\\Antigravity\\Partitions\\agy-script-jail-11111111-2222-3333-4444-555555555555',
+        },
+      } as never),
+    ).toBe(false);
+  });
+
+  it('broadcasts toolbar state to BaseWindow Hub WebContentsViews when BrowserWindow list is empty', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-tr-basewin-'));
+    tempDirs.push(dir);
+    const hubSend = vi.fn();
+    electronMocks.baseWindows.length = 0;
+    electronMocks.baseWindows.push({
+      isDestroyed: () => false,
+      contentView: {
+        children: [
+          {
+            webContents: {
+              id: 101,
+              isDestroyed: () => false,
+              getType: () => 'window',
+              getURL: () => 'http://127.0.0.1:2051/c/test',
+              send: hubSend,
+            },
+          },
+        ],
+      },
+    });
+    try {
+      installBrowserTranslate({ settingsPath: path.join(dir, 'settings.json') });
+      const onWcCreated = electronMocks.appHandlers.get('web-contents-created');
+      expect(onWcCreated).toBeTypeOf('function');
+      const guestListeners = new Map<string, (...args: unknown[]) => void>();
+      onWcCreated!(
+        {},
+        {
+          id: 202,
+          isDestroyed: () => false,
+          getType: () => 'webview',
+          getURL: () => 'https://docs.example.com/en/guide',
+          session: {
+            getStoragePath: () => 'C:\\Users\\demo\\AppData\\Roaming\\Antigravity\\Partitions\\hub-browser-main',
+          },
+          on: (evt: string, fn: (...args: unknown[]) => void) => guestListeners.set(evt, fn),
+          once: (evt: string, fn: (...args: unknown[]) => void) => guestListeners.set(evt, fn),
+        },
+      );
+      guestListeners.get('did-start-navigation')?.({}, 'https://docs.example.com/en/guide', false, true);
+      expect(hubSend).toHaveBeenCalledWith(
+        BROWSER_TRANSLATE_STATE_CHANGED_CHANNEL,
+        expect.objectContaining({ supported: true, host: 'docs.example.com' }),
+      );
+    } finally {
+      electronMocks.baseWindows.length = 0;
+    }
   });
 });
 

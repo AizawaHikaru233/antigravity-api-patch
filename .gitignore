@@ -32,6 +32,7 @@ last_native_catalog.json
 provider_models_cache.json
 custom_model_identities.json
 browser_translate.json
+runtime_effort_caps.json
 *.bak
 *.backup
 
@@ -52,6 +53,3 @@ dist/**/*.test.js
 **/fonts/*.zip
 **/fonts/*.ttf
 **/fonts/*.otf
-
-# Release build artifacts (upload to GitHub Releases only)
-release/
