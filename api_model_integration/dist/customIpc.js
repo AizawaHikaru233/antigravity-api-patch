@@ -49,6 +49,7 @@ const configWriter_1 = require("./hermes/configWriter");
 const modelDiscovery_1 = require("./hermes/modelDiscovery");
 const providerRegistry_1 = require("./hermes/providerRegistry");
 const modelUtils_1 = require("./proxy/modelUtils");
+const modelCatalog_1 = require("./proxy/modelCatalog");
 const LS_REFRESH_TIMEOUT_MS = 8000;
 const UI_REFRESH_TIMEOUT_MS = 5000;
 let liveRefreshRuntime = {};
@@ -533,9 +534,18 @@ function buildStatusResponse(dataDirectory) {
 function collectRoleModelIds(models) {
     const ids = models
         .filter((model) => model.nativePickerAvailable === true &&
+        Array.isArray(model.nativeRoles) &&
+        model.nativeRoles.length > 0 &&
         typeof model.nativeCatalogId === 'string' &&
         model.nativeCatalogId.startsWith('custom-'))
-        .map((model) => model.nativeCatalogId);
+        .map((model) => {
+        const catalogId = model.nativeCatalogId;
+        // The Hub strips the effort suffix from picker options before matching
+        // them against this flag, so thinking variants must share one base ID.
+        return typeof model.name === 'string' && (0, modelCatalog_1.parseThinkingVariantName)(model.name)
+            ? catalogId.replace(/-(?:low|medium|high|xhigh|max)$/, '')
+            : catalogId;
+    });
     return [...new Set(ids)];
 }
 function asRecord(value) {

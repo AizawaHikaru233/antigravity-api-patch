@@ -14,6 +14,7 @@ import * as hermesConfigWriter from '../hermes/configWriter';
 import { discoverProviderModels } from '../hermes/modelDiscovery';
 import * as providerRegistry from '../hermes/providerRegistry';
 import * as modelUtils from '../proxy/modelUtils';
+import * as modelCatalog from '../proxy/modelCatalog';
 
 const tempDirs: string[] = [];
 afterEach(() => {
@@ -52,6 +53,7 @@ function loadCustomIpc(options: {
     './hermes/modelDiscovery': { discoverProviderModels },
     './hermes/providerRegistry': providerRegistry,
     './proxy/modelUtils': modelUtils,
+    './proxy/modelCatalog': modelCatalog,
   };
   const mod = { exports: {} as Record<string, unknown> };
   runInNewContext(customIpcCompiled, {
