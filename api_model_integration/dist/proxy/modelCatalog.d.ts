@@ -23,6 +23,19 @@ export interface CatalogEntry {
     mapEntry: Record<string, unknown>;
     listEntry: Record<string, unknown>;
 }
+export type NativeModelRole = 'orchestrator' | 'executor';
+export interface OrchestratorRoleIds {
+    orchestrators: string[];
+    executors: string[];
+}
+/**
+ * Append opted-in custom catalog IDs to the `orchestrator-model-roles` flag in a
+ * Cloud Code `ListExperimentsResponse` without touching any other flag or order.
+ */
+export declare function mergeOrchestratorModelRoles(upstream: unknown, roles: OrchestratorRoleIds): {
+    changed: boolean;
+    payload: unknown;
+};
 export interface SupportedThinkingLevelEntry {
     thinkingSuffix: ThinkingLevelSuffix;
     thinkingDisplayName: string;

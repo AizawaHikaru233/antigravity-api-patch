@@ -26,6 +26,8 @@ export interface CustomModel {
   timeout?: number;
   maxRetries?: number;
   enabled?: boolean;
+  /** Opt this model into the native Orchestrator/Executor role pickers. */
+  nativeRoles?: import('./proxy/modelCatalog').NativeModelRole[];
   apiFormat?: import('./hermes/providerRegistry').ApiFormat;
   fallbackModels?: string[];
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -81,6 +83,8 @@ const DEFAULT_SHUTDOWN_GRACE_MS = 1500;
 let shutdownGraceMs = DEFAULT_SHUTDOWN_GRACE_MS;
 let cloudCodeRouting: CloudCodeRouting | undefined;
 let lastNativeCloudCodeCatalog: Record<string, unknown> | undefined;
+let lastOrchestratorRoleLog = '';
+let warnedMissingOrchestratorRoleFlag = false;
 let localCatalogFastRefreshUntil = 0;
 const upstreamRequests = new Set<http.ClientRequest>();
 
@@ -148,7 +152,10 @@ import {
   legacyLocalModelSlug,
   localModelSlug,
   mergeCloudCodeCatalog,
+  mergeOrchestratorModelRoles,
+  parseThinkingVariantName,
   type GroupedModelSourceItem,
+  type OrchestratorRoleIds,
 } from './proxy/modelCatalog';
 import { allocateModelIdentities, ModelIdentity } from './modelIdentity';
 import { loadHermesModels, type HermesConfigSnapshot } from './hermes/configLoader';
@@ -597,6 +604,142 @@ function forwardCloudCodeCatalog(
     }
     reply({}, error.message);
   });
+  trackUpstream(googleReq);
+
+  if (body.length > 0) googleReq.write(body);
+  googleReq.end();
+}
+
+/**
+ * Catalog IDs of enabled models that opted into the native Orchestrator/Executor
+ * role pickers. Allocation is skipped entirely while nothing opts in, because the
+ * language server polls `/v1internal:listExperiments` continuously.
+ */
+function optedInOrchestratorRoleIds(): OrchestratorRoleIds {
+  const models = loadCustomModels();
+  if (!models.some((model) => Array.isArray(model.nativeRoles) && model.nativeRoles.length > 0)) {
+    return { orchestrators: [], executors: [] };
+  }
+  const identities = modelIdentities(models);
+  const orchestrators: string[] = [];
+  const executors: string[] = [];
+  const seenOrchestrators = new Set<string>();
+  const seenExecutors = new Set<string>();
+  for (const model of models) {
+    if (model.enabled === false) continue;
+    const roles = model.nativeRoles;
+    if (!Array.isArray(roles) || roles.length === 0) continue;
+    const identity = identities.get(model.name);
+    if (!identity?.placeholderId || !identity.catalogId) continue;
+    // The Hub strips the effort suffix from a picker option's modelId before
+    // matching it against this flag, so thinking variants must contribute their
+    // shared base ID rather than one suffixed ID per level.
+    const roleId = parseThinkingVariantName(model.name)
+      ? identity.catalogId.replace(/-(?:low|medium|high|xhigh|max)$/, '')
+      : identity.catalogId;
+    if (roles.includes('orchestrator') && !seenOrchestrators.has(roleId)) {
+      seenOrchestrators.add(roleId);
+      orchestrators.push(roleId);
+    }
+    if (roles.includes('executor') && !seenExecutors.has(roleId)) {
+      seenExecutors.add(roleId);
+      executors.push(roleId);
+    }
+  }
+  return { orchestrators, executors };
+}
+
+/** Forward `/v1internal:listExperiments` and append opted-in catalog IDs to `orchestrator-model-roles` only. */
+function forwardCloudCodeExperiments(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  body: Buffer,
+  targetUrl: string,
+  roleIds: OrchestratorRoleIds,
+): void {
+  const parsedUrl = new URL(req.url!, targetUrl);
+  const fwdHeaders = forwardingHeaders(req.headers);
+  fwdHeaders['host'] = parsedUrl.host;
+  fwdHeaders['content-length'] = String(body.length);
+  delete fwdHeaders['accept-encoding'];
+
+  let responded = false;
+  const fail = (status: number, message: string) => {
+    if (responded || stoppingProxy || res.destroyed || res.writableEnded || res.socket?.destroyed) return;
+    responded = true;
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message } }));
+  };
+
+  const googleReq = https.request(
+    parsedUrl,
+    { method: req.method, headers: fwdHeaders as Record<string, string> },
+    (googleRes) => {
+      const chunks: Buffer[] = [];
+      let length = 0;
+      let overflow = false;
+      googleRes.on('data', (chunk: Buffer | string) => {
+        if (overflow) return;
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        length += bytes.length;
+        if (length > 8 * 1024 * 1024) {
+          overflow = true;
+          fail(502, 'Upstream experiments response exceeded 8 MB');
+          googleReq.destroy();
+          return;
+        }
+        chunks.push(bytes);
+      });
+      googleRes.on('error', () => fail(502, 'Upstream experiments response error'));
+      googleRes.on('aborted', () => fail(502, 'Upstream experiments response aborted'));
+      googleRes.on('end', () => {
+        if (overflow || responded || stoppingProxy || res.destroyed || res.writableEnded || res.socket?.destroyed) {
+          return;
+        }
+        responded = true;
+        const rawBody = Buffer.concat(chunks);
+        const resHeaders = forwardingHeaders(googleRes.headers);
+        let outBody = rawBody;
+        resHeaders['content-length'] = String(rawBody.length);
+        const encoding = googleRes.headers['content-encoding'];
+        const uncompressed = !encoding || String(encoding).toLowerCase() === 'identity';
+        if (googleRes.statusCode && googleRes.statusCode >= 200 && googleRes.statusCode < 300 && uncompressed) {
+          try {
+            const parsed = JSON.parse(rawBody.toString('utf8'));
+            const merged = mergeOrchestratorModelRoles(parsed, roleIds);
+            if (merged.changed) {
+              outBody = Buffer.from(JSON.stringify(merged.payload), 'utf8');
+              delete resHeaders['content-encoding'];
+              resHeaders['content-length'] = String(outBody.length);
+              const signature = `${roleIds.orchestrators.join(',')}|${roleIds.executors.join(',')}`;
+              if (signature !== lastOrchestratorRoleLog) {
+                lastOrchestratorRoleLog = signature;
+                log.info(
+                  `[Proxy] Added native role IDs: orchestrators=${roleIds.orchestrators.join(',') || '-'} executors=${roleIds.executors.join(',') || '-'}`,
+                );
+              }
+            } else if (!warnedMissingOrchestratorRoleFlag) {
+              warnedMissingOrchestratorRoleFlag = true;
+              log.warn('[Proxy] listExperiments did not expose the orchestrator-model-roles flag; custom models stay out of the role pickers.');
+            }
+          } catch {
+            /* Malformed or non-JSON upstream responses pass through unchanged. */
+          }
+        }
+        res.writeHead(googleRes.statusCode || 502, resHeaders);
+        res.end(outBody);
+      });
+    },
+  );
+  googleReq.setTimeout(30_000, () => {
+    fail(502, 'Upstream experiments request timed out');
+    googleReq.destroy();
+  });
+  googleReq.on('error', (error) => fail(502, error.message));
   trackUpstream(googleReq);
 
   if (body.length > 0) googleReq.write(body);
@@ -1555,6 +1698,32 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): voi
           if (!res.destroyed && !res.writableEnded) forwardCloudCodeCatalog(req, res, fullBody, origin);
         });
       return;
+    }
+
+    // 1b. Expose opted-in custom models to the native Orchestrator/Executor pickers.
+    if (req.url!.includes('/v1internal:listExperiments')) {
+      const roleIds = optedInOrchestratorRoleIds();
+      if (roleIds.orchestrators.length > 0 || roleIds.executors.length > 0) {
+        log.info('[Proxy] Intercepting listExperiments request for opted-in Orchestrator/Executor roles');
+        const routing = cloudCodeRouting;
+        if (!routing) {
+          forwardCloudCodeExperiments(req, res, fullBody, 'https://daily-cloudcode-pa.googleapis.com', roleIds);
+          return;
+        }
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        res.once('close', cancel);
+        void routing
+          .resolveForGeneration(req.headers, fullBody, controller.signal)
+          .catch(() => routing.resolve(req.headers))
+          .then((origin) => {
+            res.off('close', cancel);
+            if (!res.destroyed && !res.writableEnded) {
+              forwardCloudCodeExperiments(req, res, fullBody, origin, roleIds);
+            }
+          });
+        return;
+      }
     }
 
     // 2. Intercept /v1beta/models or /v1/models list request
