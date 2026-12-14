@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.NATIVE_MODEL_CAPACITY = void 0;
 exports.legacyPlaceholderId = legacyPlaceholderId;
 exports.placeholderIndex = placeholderIndex;
+exports.loadPersistedModelIdentities = loadPersistedModelIdentities;
 exports.allocateModelIdentities = allocateModelIdentities;
 const fs = __importStar(require("node:fs"));
 const path = __importStar(require("node:path"));
@@ -104,6 +105,21 @@ function loadState(filename) {
             return { version: 1, assignments: {}, reserved: [] };
         throw error;
     }
+}
+/** Read the last committed native assignments without taking the allocation lock.
+ * Used by read-only catalog refreshes when the live allocator is briefly busy.
+ */
+function loadPersistedModelIdentities(dataDirectory, models) {
+    const filename = path.join(dataDirectory, 'custom_model_identities.json');
+    const state = loadState(filename);
+    return models.map((model) => {
+        const index = state.assignments[model.name];
+        return {
+            name: model.name,
+            catalogId: (0, modelCatalog_1.catalogModelSlug)(model, models),
+            ...(index === undefined ? {} : { placeholderId: `MODEL_PLACEHOLDER_M${index}`, placeholderValue: index + 1000 }),
+        };
+    });
 }
 /**
  * Persist enum ownership independently of model ordering, display labels and secrets.

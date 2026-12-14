@@ -13,6 +13,10 @@ export interface ModelIdentity {
 }
 export declare function legacyPlaceholderId(model: IdentityModel): string;
 export declare function placeholderIndex(value: unknown): number | undefined;
+/** Read the last committed native assignments without taking the allocation lock.
+ * Used by read-only catalog refreshes when the live allocator is briefly busy.
+ */
+export declare function loadPersistedModelIdentities(dataDirectory: string, models: IdentityModel[]): ModelIdentity[];
 /**
  * Persist enum ownership independently of model ordering, display labels and secrets.
  * Removed models retain their assignment so cached IDE selections never select a different model.

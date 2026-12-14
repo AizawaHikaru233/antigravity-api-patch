@@ -155,7 +155,12 @@ function modelIdentities(models, upstream) {
     }
     catch (error) {
         electron_log_1.default.error('[Proxy] Native model identities unavailable; custom models remain accessible by their direct aliases:', error);
-        return new Map(models.map((model) => [model.name, { name: model.name, catalogId: (0, modelCatalog_1.catalogModelSlug)(model, models) }]));
+        try {
+            return new Map((0, modelIdentity_1.loadPersistedModelIdentities)(getDataDirectory(), models).map((identity) => [identity.name, identity]));
+        }
+        catch {
+            return new Map(models.map((model) => [model.name, { name: model.name, catalogId: (0, modelCatalog_1.catalogModelSlug)(model, models) }]));
+        }
     }
 }
 function matchCustomModel(models, ...selectors) {
