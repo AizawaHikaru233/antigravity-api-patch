@@ -5,6 +5,7 @@ exports.getDiagnostics = getDiagnostics;
 exports.getRecentModelNames = getRecentModelNames;
 exports.clearDiagnostics = clearDiagnostics;
 /** Process-local, bounded diagnostics. No prompts, response text, URLs or credentials are retained. */
+const cacheDiagnostics_1 = require("./proxy/cacheDiagnostics");
 const node_crypto_1 = require("node:crypto");
 const MAX_REQUESTS = 200;
 const requests = [];
@@ -20,6 +21,7 @@ function beginDiagnosticRequest(input) {
     const timestamp = Date.now();
     const requestEpoch = epoch;
     const usage = {};
+    let comparison;
     let finished = false;
     active += 1;
     const update = (key, value) => {
@@ -32,9 +34,20 @@ function beginDiagnosticRequest(input) {
         resetUsage() {
             if (finished)
                 return;
+            comparison = undefined;
             delete usage.inputTokens;
             delete usage.outputTokens;
             delete usage.cachedTokens;
+        },
+        compare(payload, endpoint, conversation, summary, trimmed) {
+            if (finished || requestEpoch !== epoch || input.kind === 'generation-test')
+                return;
+            try {
+                comparison = (0, cacheDiagnostics_1.compareResponses)(payload, endpoint, conversation, summary, trimmed);
+            }
+            catch {
+                comparison = undefined;
+            }
         },
         observe(value, format) {
             if (finished || !value || typeof value !== 'object')
@@ -76,6 +89,8 @@ function beginDiagnosticRequest(input) {
             if (requestEpoch !== epoch)
                 return;
             const status = count(result.status);
+            if (result.outcome === 'succeeded')
+                comparison?.commit(usage.inputTokens);
             requests.unshift({
                 id: (0, node_crypto_1.randomUUID)(),
                 timestamp,
@@ -87,8 +102,11 @@ function beginDiagnosticRequest(input) {
                 ...(status !== undefined && status >= 100 && status <= 599 ? { status } : {}),
                 latencyMs: Math.max(0, Date.now() - timestamp),
                 ...usage,
+                ...(comparison ? { cacheComparison: comparison.metrics } : {}),
             });
             requests.length = Math.min(requests.length, MAX_REQUESTS);
+            if (comparison)
+                return { ...comparison.metrics, ...usage, outcome: result.outcome };
         },
     };
 }
@@ -114,7 +132,7 @@ function getDiagnostics() {
             cachedTokens: total('cachedTokens'),
         },
         recentModels,
-        requests: requests.map((r) => ({ ...r })),
+        requests: requests.map((r) => ({ ...r, ...(r.cacheComparison ? { cacheComparison: { ...r.cacheComparison } } : {}) })),
     };
 }
 function getRecentModelNames() {
@@ -124,6 +142,7 @@ function getRecentModelNames() {
 }
 function clearDiagnostics() {
     epoch += 1;
+    (0, cacheDiagnostics_1.clearCacheHistory)();
     requests.length = 0;
     startedAt = Date.now();
     return { success: true };

@@ -21,6 +21,7 @@ export const REQUIRED_BUILD_FILES = [
   'customIpc.js',
   'modelIdentity.js',
   'diagnostics.js',
+  'proxy/cacheDiagnostics.js',
   'proxy.js',
   'hermes/dotenv.js',
   'hermes/yamlParser.js',

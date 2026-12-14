@@ -82,6 +82,22 @@ function loadState(filename: string): IdentityState {
   }
 }
 
+/** Read the last committed native assignments without taking the allocation lock.
+ * Used by read-only catalog refreshes when the live allocator is briefly busy.
+ */
+export function loadPersistedModelIdentities(dataDirectory: string, models: IdentityModel[]): ModelIdentity[] {
+  const filename = path.join(dataDirectory, 'custom_model_identities.json');
+  const state = loadState(filename);
+  return models.map((model) => {
+    const index = state.assignments[model.name];
+    return {
+      name: model.name,
+      catalogId: catalogModelSlug(model, models),
+      ...(index === undefined ? {} : { placeholderId: `MODEL_PLACEHOLDER_M${index}`, placeholderValue: index + 1000 }),
+    };
+  });
+}
+
 /**
  * Persist enum ownership independently of model ordering, display labels and secrets.
  * Removed models retain their assignment so cached IDE selections never select a different model.

@@ -158,7 +158,7 @@ import {
   type GroupedModelSourceItem,
   type OrchestratorRoleIds,
 } from './proxy/modelCatalog';
-import { allocateModelIdentities, ModelIdentity } from './modelIdentity';
+import { allocateModelIdentities, loadPersistedModelIdentities, ModelIdentity } from './modelIdentity';
 import { loadHermesModels, type HermesConfigSnapshot } from './hermes/configLoader';
 
 // Custom request transport
@@ -218,9 +218,15 @@ function modelIdentities(models: CustomModel[], upstream?: unknown): Map<string,
       '[Proxy] Native model identities unavailable; custom models remain accessible by their direct aliases:',
       error,
     );
-    return new Map(
-      models.map((model) => [model.name, { name: model.name, catalogId: catalogModelSlug(model, models) }]),
-    );
+    try {
+      return new Map(
+        loadPersistedModelIdentities(getDataDirectory(), models).map((identity) => [identity.name, identity]),
+      );
+    } catch {
+      return new Map(
+        models.map((model) => [model.name, { name: model.name, catalogId: catalogModelSlug(model, models) }]),
+      );
+    }
   }
 }
 

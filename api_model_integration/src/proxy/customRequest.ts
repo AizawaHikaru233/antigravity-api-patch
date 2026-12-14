@@ -17,6 +17,7 @@ import {
   splitStreamContinuation,
 } from '../hermes/geminiNativeAdapter';
 import { beginDiagnosticRequest } from '../diagnostics';
+import { parseThinkingVariantName } from './modelCatalog';
 import * as registry from './registry';
 import { getSystemProxyAgent } from './systemProxy';
 import { CircuitBreaker } from './circuitBreaker';
@@ -512,7 +513,8 @@ export async function runCustomModelRequest(
   }
   // Resolve once before trimming/translating; retries and fallback providers
   // must preserve the primary model's choice for this compaction operation.
-  const compactionEffort = isAntigravityCompactionRequest(originalBody) ? primary.compactionReasoningEffort : undefined;
+  const isSummary = isAntigravityCompactionRequest(originalBody);
+  const compactionEffort = isSummary ? primary.compactionReasoningEffort : undefined;
   const toolSchemas = collectToolSchemas(originalBody);
   const artifactContext = collectArtifactContext(originalBody, toolSchemas);
   const controller = new AbortController();
@@ -665,7 +667,12 @@ export async function runCustomModelRequest(
                 ? { instructions: payload.instructions, tools: payload.tools }
                 : { system: messages.find((m) => m?.role === 'system')?.content, tools: payload.tools };
               const seed = conversationIdentity || createHash('sha256').update(JSON.stringify(prefix)).digest('hex');
-              payload.prompt_cache_key = createHash('sha256').update(`antigravity-${format}:${model.name}:${seed}`).digest('hex');
+              // Hermes appends @level to the provider-scoped name of each generated variant.
+              const variant = format === 'responses' && model.name.startsWith('models/hermes/')
+                ? parseThinkingVariantName(model.name)
+                : undefined;
+              const cacheName = variant?.baseName ?? model.name;
+              payload.prompt_cache_key = createHash('sha256').update(`antigravity-${format}:${cacheName}:${seed}`).digest('hex');
             }
             if (format === 'responses') payload.prompt_cache_retention ??= '24h';
             if (format === 'openai' && isStream && !disableOpenAIStreamOptions) {
@@ -682,6 +689,13 @@ export async function runCustomModelRequest(
                 );
             url = new URL(target);
             if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported endpoint protocol');
+            if (disableUnsupportedTemperature && (format === 'openai' || format === 'responses')) {
+              delete payload.temperature;
+            }
+            if (format === 'responses') {
+              const trimmed = (guardedBody.contents?.length ?? 0) - (body.contents?.length ?? 0);
+              diagnostic.compare(payload, url.origin + url.pathname, conversationIdentity, isSummary, trimmed);
+            }
             headers = {
               'Accept-Encoding': 'identity',
               ...registry.getProviderHeaders(model.provider, model.apiKey, format, model.apiUrl),
@@ -707,9 +721,6 @@ export async function runCustomModelRequest(
           if (disableAnthropicCacheControl && format === 'anthropic') stripAnthropicCacheControl(payload);
           if (disableOpenAIStreamOptions && format === 'openai') delete payload.stream_options;
           if (disableOpenAIPromptCacheKey && format === 'openai') delete payload.prompt_cache_key;
-          if (disableUnsupportedTemperature && (format === 'openai' || format === 'responses')) {
-            delete payload.temperature;
-          }
 
           const evaluateReasoningDowngrade = (
             errorStatus: number,
@@ -1477,12 +1488,13 @@ export async function runCustomModelRequest(
     res.removeListener('close', onClose);
     controllers.delete(controller);
     counts.active -= 1;
-    diagnostic.finish({
+    const cacheReport = diagnostic.finish({
       outcome: signal.aborted ? 'cancelled' : completed ? 'succeeded' : 'failed',
       status: signal.aborted ? undefined : completed ? 200 : failure.status,
       model: effectiveModel.name,
       provider: effectiveModel.provider,
     });
+    if (cacheReport) log.info('[ResponsesCache]', JSON.stringify(cacheReport));
     if (!completed) {
       if (signal.aborted) counts.cancelled += 1;
       else counts.failed += 1;

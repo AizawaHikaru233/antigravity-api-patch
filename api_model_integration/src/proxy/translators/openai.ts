@@ -270,6 +270,7 @@ export function mapGeminiToOpenAI(
   geminiBody: GeminiRequestBody,
   modelName: string,
   stateKey = modelName,
+  serializeToolResult: (value: unknown) => string = JSON.stringify,
 ): OpenAIRequestBody {
   const messages: OpenAIMessage[] = [];
   const historyCallIds = new Map<string, string[]>();
@@ -358,7 +359,7 @@ export function mapGeminiToOpenAI(
               if (translatedInfo) {
                 contentStr = formatTranslatedResponse(translatedInfo, responseData);
               } else {
-                contentStr = typeof responseData === 'string' ? responseData : JSON.stringify(responseData || {});
+                contentStr = typeof responseData === 'string' ? responseData : serializeToolResult(responseData || {});
               }
               messages.push({ role: 'tool', content: contentStr, tool_call_id: toolCallId });
             }

@@ -54,6 +54,7 @@ const string_decoder_1 = require("string_decoder");
 const providerRegistry_1 = require("../hermes/providerRegistry");
 const geminiNativeAdapter_1 = require("../hermes/geminiNativeAdapter");
 const diagnostics_1 = require("../diagnostics");
+const modelCatalog_1 = require("./modelCatalog");
 const registry = __importStar(require("./registry"));
 const systemProxy_1 = require("./systemProxy");
 const circuitBreaker_1 = require("./circuitBreaker");
@@ -488,7 +489,8 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
     }
     // Resolve once before trimming/translating; retries and fallback providers
     // must preserve the primary model's choice for this compaction operation.
-    const compactionEffort = (0, requestOptions_1.isAntigravityCompactionRequest)(originalBody) ? primary.compactionReasoningEffort : undefined;
+    const isSummary = (0, requestOptions_1.isAntigravityCompactionRequest)(originalBody);
+    const compactionEffort = isSummary ? primary.compactionReasoningEffort : undefined;
     const toolSchemas = (0, utils_1.collectToolSchemas)(originalBody);
     const artifactContext = (0, artifactMetadata_1.collectArtifactContext)(originalBody, toolSchemas);
     const controller = new AbortController();
@@ -627,7 +629,12 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                 ? { instructions: payload.instructions, tools: payload.tools }
                                 : { system: messages.find((m) => m?.role === 'system')?.content, tools: payload.tools };
                             const seed = conversationIdentity || (0, crypto_1.createHash)('sha256').update(JSON.stringify(prefix)).digest('hex');
-                            payload.prompt_cache_key = (0, crypto_1.createHash)('sha256').update(`antigravity-${format}:${model.name}:${seed}`).digest('hex');
+                            // Hermes appends @level to the provider-scoped name of each generated variant.
+                            const variant = format === 'responses' && model.name.startsWith('models/hermes/')
+                                ? (0, modelCatalog_1.parseThinkingVariantName)(model.name)
+                                : undefined;
+                            const cacheName = variant?.baseName ?? model.name;
+                            payload.prompt_cache_key = (0, crypto_1.createHash)('sha256').update(`antigravity-${format}:${cacheName}:${seed}`).digest('hex');
                         }
                         if (format === 'responses')
                             payload.prompt_cache_retention ?? (payload.prompt_cache_retention = '24h');
@@ -641,6 +648,13 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         url = new URL(target);
                         if (!['http:', 'https:'].includes(url.protocol))
                             throw new Error('Unsupported endpoint protocol');
+                        if (disableUnsupportedTemperature && (format === 'openai' || format === 'responses')) {
+                            delete payload.temperature;
+                        }
+                        if (format === 'responses') {
+                            const trimmed = (guardedBody.contents?.length ?? 0) - (body.contents?.length ?? 0);
+                            diagnostic.compare(payload, url.origin + url.pathname, conversationIdentity, isSummary, trimmed);
+                        }
                         headers = {
                             'Accept-Encoding': 'identity',
                             ...registry.getProviderHeaders(model.provider, model.apiKey, format, model.apiUrl),
@@ -672,9 +686,6 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         delete payload.stream_options;
                     if (disableOpenAIPromptCacheKey && format === 'openai')
                         delete payload.prompt_cache_key;
-                    if (disableUnsupportedTemperature && (format === 'openai' || format === 'responses')) {
-                        delete payload.temperature;
-                    }
                     const evaluateReasoningDowngrade = (errorStatus, errorBody, sourceLabel) => {
                         if ((errorStatus !== 400 && errorStatus !== 422) || compactionEffort !== undefined)
                             return false;
@@ -1343,12 +1354,14 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
         res.removeListener('close', onClose);
         controllers.delete(controller);
         counts.active -= 1;
-        diagnostic.finish({
+        const cacheReport = diagnostic.finish({
             outcome: signal.aborted ? 'cancelled' : completed ? 'succeeded' : 'failed',
             status: signal.aborted ? undefined : completed ? 200 : failure.status,
             model: effectiveModel.name,
             provider: effectiveModel.provider,
         });
+        if (cacheReport)
+            electron_log_1.default.info('[ResponsesCache]', JSON.stringify(cacheReport));
         if (!completed) {
             if (signal.aborted)
                 counts.cancelled += 1;

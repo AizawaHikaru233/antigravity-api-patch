@@ -486,7 +486,15 @@ function buildSnapshotPayload(dataDirectory) {
         identitiesResolved = true;
     }
     catch {
-        /* Non-fatal if identity lock is held; direct aliases still work. */
+        // A catalog refresh may race with the allocator. Keep the last committed
+        // IDs so a transient lock never removes models from native pickers.
+        try {
+            identities = new Map((0, modelIdentity_1.loadPersistedModelIdentities)(dataDirectory, snapshot.models).map((id) => [id.name, id]));
+            identitiesResolved = true;
+        }
+        catch {
+            /* Non-fatal if persisted identity metadata is unavailable. */
+        }
     }
     const fullModelMap = new Map(snapshot.models.map((item) => [item.name, item]));
     const enrichedModels = snapshot.redactedModels.map((m) => {
