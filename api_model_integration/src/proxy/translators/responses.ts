@@ -127,6 +127,15 @@ function inputContent(content: ChatMessage['content']): Array<Record<string, unk
   return out;
 }
 
+// Object key order can vary between equivalent protobuf maps. Preserve all
+// array order (including enum values, required fields and tool priority).
+function orderedJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(orderedJson);
+  if (!value || typeof value !== 'object') return value;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(Object.keys(record).sort().map((key) => [key, orderedJson(record[key])]));
+}
+
 function chatToResponses(chat: ChatPayload): Record<string, unknown> {
   const input: Array<Record<string, unknown>> = [];
   const instructions: string[] = [];
@@ -180,7 +189,7 @@ function chatToResponses(chat: ChatPayload): Record<string, unknown> {
         type: 'function',
         name: tool.function?.name,
         description: tool.function?.description || '',
-        parameters: tool.function?.parameters || { type: 'object', properties: {} },
+        parameters: orderedJson(tool.function?.parameters || { type: 'object', properties: {} }),
       }));
   }
   const maxOutput = chat.max_completion_tokens ?? chat.max_tokens;
@@ -490,7 +499,9 @@ function responsesEventToChatChunk(event: ResponsesEvent, streamKey?: string): R
 }
 
 export function mapGeminiToResponses(body: unknown, modelName: string, stateKey?: string): Record<string, unknown> {
-  const chat = mapGeminiToOpenAI(body as never, modelName, stateKey) as ChatPayload;
+  const chat = mapGeminiToOpenAI(body as never, modelName, stateKey, (value) =>
+    JSON.stringify(orderedJson(value)),
+  ) as ChatPayload;
   return chatToResponses(chat);
 }
 

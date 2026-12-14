@@ -1,4 +1,5 @@
 /** Process-local, bounded diagnostics. No prompts, response text, URLs or credentials are retained. */
+import { clearCacheHistory, compareResponses } from './proxy/cacheDiagnostics';
 import { randomUUID } from 'node:crypto';
 
 export type DiagnosticOutcome = 'succeeded' | 'failed' | 'cancelled';
@@ -15,6 +16,7 @@ export interface DiagnosticRequest {
   inputTokens?: number;
   outputTokens?: number;
   cachedTokens?: number;
+  cacheComparison?: NonNullable<ReturnType<typeof compareResponses>>['metrics'];
 }
 
 const MAX_REQUESTS = 200;
@@ -40,6 +42,7 @@ export function beginDiagnosticRequest(input: {
   const timestamp = Date.now();
   const requestEpoch = epoch;
   const usage: { inputTokens?: number; outputTokens?: number; cachedTokens?: number } = {};
+  let comparison: ReturnType<typeof compareResponses>;
   let finished = false;
   active += 1;
   const update = (key: keyof typeof usage, value: unknown) => {
@@ -50,9 +53,18 @@ export function beginDiagnosticRequest(input: {
     /** Usage belongs to the final attempted provider/model, not a sum of retry billing. */
     resetUsage(): void {
       if (finished) return;
+      comparison = undefined;
       delete usage.inputTokens;
       delete usage.outputTokens;
       delete usage.cachedTokens;
+    },
+    compare(payload: Record<string, unknown>, endpoint: string, conversation: unknown, summary: boolean, trimmed: number) {
+      if (finished || requestEpoch !== epoch || input.kind === 'generation-test') return;
+      try {
+        comparison = compareResponses(payload, endpoint, conversation, summary, trimmed);
+      } catch {
+        comparison = undefined;
+      }
     },
     observe(value: unknown, format: 'openai' | 'anthropic' | 'google' | 'responses'): void {
       if (finished || !value || typeof value !== 'object') return;
@@ -85,12 +97,13 @@ export function beginDiagnosticRequest(input: {
         update('cachedTokens', u.cachedContentTokenCount);
       }
     },
-    finish(result: { outcome: DiagnosticOutcome; status?: number; model?: string; provider?: string }): void {
+    finish(result: { outcome: DiagnosticOutcome; status?: number; model?: string; provider?: string }) {
       if (finished) return;
       finished = true;
       active = Math.max(0, active - 1);
       if (requestEpoch !== epoch) return;
       const status = count(result.status);
+      if (result.outcome === 'succeeded') comparison?.commit(usage.inputTokens);
       requests.unshift({
         id: randomUUID(),
         timestamp,
@@ -102,8 +115,10 @@ export function beginDiagnosticRequest(input: {
         ...(status !== undefined && status >= 100 && status <= 599 ? { status } : {}),
         latencyMs: Math.max(0, Date.now() - timestamp),
         ...usage,
+        ...(comparison ? { cacheComparison: comparison.metrics } : {}),
       });
       requests.length = Math.min(requests.length, MAX_REQUESTS);
+      if (comparison) return { ...comparison.metrics, ...usage, outcome: result.outcome };
     },
   };
 }
@@ -131,7 +146,7 @@ export function getDiagnostics() {
       cachedTokens: total('cachedTokens'),
     },
     recentModels,
-    requests: requests.map((r) => ({ ...r })),
+    requests: requests.map((r) => ({ ...r, ...(r.cacheComparison ? { cacheComparison: { ...r.cacheComparison } } : {}) })),
   };
 }
 
@@ -143,6 +158,7 @@ export function getRecentModelNames(): string[] {
 
 export function clearDiagnostics() {
   epoch += 1;
+  clearCacheHistory();
   requests.length = 0;
   startedAt = Date.now();
   return { success: true };

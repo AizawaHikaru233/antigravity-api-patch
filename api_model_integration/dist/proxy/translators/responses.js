@@ -56,6 +56,16 @@ function inputContent(content) {
     }
     return out;
 }
+// Object key order can vary between equivalent protobuf maps. Preserve all
+// array order (including enum values, required fields and tool priority).
+function orderedJson(value) {
+    if (Array.isArray(value))
+        return value.map(orderedJson);
+    if (!value || typeof value !== 'object')
+        return value;
+    const record = value;
+    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, orderedJson(record[key])]));
+}
 function chatToResponses(chat) {
     const input = [];
     const instructions = [];
@@ -110,7 +120,7 @@ function chatToResponses(chat) {
             type: 'function',
             name: tool.function?.name,
             description: tool.function?.description || '',
-            parameters: tool.function?.parameters || { type: 'object', properties: {} },
+            parameters: orderedJson(tool.function?.parameters || { type: 'object', properties: {} }),
         }));
     }
     const maxOutput = chat.max_completion_tokens ?? chat.max_tokens;
@@ -424,7 +434,7 @@ function responsesEventToChatChunk(event, streamKey) {
     return null;
 }
 function mapGeminiToResponses(body, modelName, stateKey) {
-    const chat = (0, openai_1.mapGeminiToOpenAI)(body, modelName, stateKey);
+    const chat = (0, openai_1.mapGeminiToOpenAI)(body, modelName, stateKey, (value) => JSON.stringify(orderedJson(value)));
     return chatToResponses(chat);
 }
 function mapResponsesToGemini(response, modelName, toolSchemas) {

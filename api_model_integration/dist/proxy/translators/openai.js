@@ -102,7 +102,7 @@ function mapGeminiToolsToOpenAI(geminiTools) {
     }
     return openaiTools;
 }
-function mapGeminiToOpenAI(geminiBody, modelName, stateKey = modelName) {
+function mapGeminiToOpenAI(geminiBody, modelName, stateKey = modelName, serializeToolResult = JSON.stringify) {
     const messages = [];
     const historyCallIds = new Map();
     const pendingToolResponseContent = [];
@@ -193,7 +193,7 @@ function mapGeminiToOpenAI(geminiBody, modelName, stateKey = modelName) {
                                 contentStr = (0, utils_1.formatTranslatedResponse)(translatedInfo, responseData);
                             }
                             else {
-                                contentStr = typeof responseData === 'string' ? responseData : JSON.stringify(responseData || {});
+                                contentStr = typeof responseData === 'string' ? responseData : serializeToolResult(responseData || {});
                             }
                             messages.push({ role: 'tool', content: contentStr, tool_call_id: toolCallId });
                         }

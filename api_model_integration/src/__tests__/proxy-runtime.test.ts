@@ -1919,6 +1919,79 @@ describe('provider and configuration contracts', () => {
     expect(getDiagnostics().requests[0]).toMatchObject({ inputTokens: 80, outputTokens: 5, cachedTokens: 64 });
   });
 
+  it('shares Responses keys only across Hermes effort variants in the same conversation', async () => {
+    const sent: Record<string, unknown>[] = [];
+    const upstream = await serve(async (req, res) => {
+      sent.push(await body(req));
+      res.setHeader('Content-Type', 'text/event-stream');
+      sse(res, { type: 'response.output_text.delta', delta: 'ok' });
+      sse(res, { type: 'response.completed', response: { status: 'completed', output: [] } });
+      res.end();
+    });
+    const request = async (name: string, conversationId = 'one', extraBody = {}) => {
+      const target = model(upstream, {
+        name, apiFormat: 'responses', extraBody,
+        reasoningEffort: name.endsWith('@high') ? 'high' : 'medium',
+      });
+      const url = await serve((_req, res) => {
+        void runCustomModelRequest(res, target, {
+          conversationId, contents: [{ role: 'user', parts: [{ text: 'hello' }] }],
+        } as GeminiBody, true, [target], false);
+      });
+      expect(await (await fetch(url)).text()).toContain('ok');
+      return sent[sent.length - 1].prompt_cache_key;
+    };
+    const base = 'models/hermes/provider/gpt';
+    const key = await request(base + '@medium');
+    expect(key).toEqual(expect.any(String));
+    expect(await request(base + '@high')).toBe(key);
+    expect(sent[1].reasoning).toMatchObject({ effort: 'high' });
+    expect(await request(base + '@high', 'two')).not.toBe(key);
+    expect(await request('models/hermes/provider/other@medium')).not.toBe(key);
+    expect(await request('models/hermes/other/gpt@medium')).not.toBe(key);
+    expect(await request(base + '@high', 'one', { prompt_cache_key: 'explicit' })).toBe('explicit');
+    expect(await request('models/custom@high')).not.toBe(await request('models/custom@medium'));
+  });
+
+  it('keeps Responses cache routing and schemas stable when only map order changes', async () => {
+    clearDiagnostics();
+    const sent: Record<string, unknown>[] = [];
+    const upstream = await serve(async (req, res) => {
+      sent.push(await body(req));
+      res.setHeader('Content-Type', 'text/event-stream');
+      sse(res, { type: 'response.output_text.delta', delta: 'ok' });
+      sse(res, {
+        type: 'response.completed',
+        response: {
+          status: 'completed',
+          output: [],
+          usage: { input_tokens: 4096, output_tokens: 1, input_tokens_details: { cached_tokens: 3072 } },
+        },
+      });
+      res.end();
+    });
+    const target = model(upstream, { apiFormat: 'responses' });
+    const url = await serve((_req, res) => {
+      const a = { type: 'string', enum: ['z', 'a'] };
+      const b = { type: 'number' };
+      const properties = sent.length ? { a, b } : { b, a };
+      void runCustomModelRequest(res, target, {
+        contents: [{ role: 'user', parts: [{ text: 'constant' }] }],
+        tools: [{ functionDeclarations: [{ name: 'demo', parameters: { type: 'object', properties } }] }],
+      } as GeminiBody, true, [target], false);
+    });
+    for (let i = 0; i < 2; i++) expect(await (await fetch(url)).text()).toContain('ok');
+    expect(sent).toHaveLength(2);
+    expect(JSON.stringify(sent[1].tools)).toBe(JSON.stringify(sent[0].tools));
+    expect(JSON.stringify(sent[1].tools)).toContain('["z","a"]');
+    expect(sent[0].prompt_cache_key).toEqual(expect.any(String));
+    expect(sent[1].prompt_cache_key).toBe(sent[0].prompt_cache_key);
+    expect(getDiagnostics().requests[0]).toMatchObject({
+      cachedTokens: 3072, inputTokens: 4096,
+      cacheComparison: { inputChange: 'same', toolsChanged: false, keyChanged: false },
+    });
+  });
+
   it('uses Responses reasoning for summaries without introducing Gemini fields', () => {
     const configured = model('https://example.test/v1', { apiFormat: 'responses', maxOutputTokens: 128000 });
     const payload = applyRequestOptions({ temperature: 0.7, reasoning_effort: 'high' }, configured, 'responses', true, 'low');

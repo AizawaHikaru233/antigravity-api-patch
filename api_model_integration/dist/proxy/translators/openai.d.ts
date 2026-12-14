@@ -149,7 +149,7 @@ interface GeminiUsageMetadata {
     cachedContentTokenCount?: number;
 }
 declare function mapGeminiToolsToOpenAI(geminiTools: GeminiTool[]): OpenAITool[];
-export declare function mapGeminiToOpenAI(geminiBody: GeminiRequestBody, modelName: string, stateKey?: string): OpenAIRequestBody;
+export declare function mapGeminiToOpenAI(geminiBody: GeminiRequestBody, modelName: string, stateKey?: string, serializeToolResult?: (value: unknown) => string): OpenAIRequestBody;
 export declare function mapOpenAIToGemini(openAiRes: OpenAIResponse, modelName: string, toolSchemas?: ToolSchemas): GeminiGenerateContentResponse;
 export declare function mapOpenAIChunkToGemini(chunk: OpenAIResponse, modelName: string, streamKey?: string, toolSchemas?: ToolSchemas): GeminiCandidate | null;
 export { mapGeminiToolsToOpenAI };
